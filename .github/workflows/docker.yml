@@ -79,5 +79,5 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           docker run -d --name wk -p 4300:4300 "${{ steps.name.outputs.image }}:sha-${GITHUB_SHA::7}"
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4300/api/health && exit 0; sleep 1; done
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:4300/api/health && exit 0; sleep 1; done
           docker logs wk; exit 1
