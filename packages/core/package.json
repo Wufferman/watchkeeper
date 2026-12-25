@@ -1,0 +1,23 @@
+{
+  "name": "@watchkeeper/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Watchkeeper's engine: monitors, incidents, escalation, on-call, status pages and its API, for the server and the demo.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  }
+}
