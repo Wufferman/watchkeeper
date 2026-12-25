@@ -3,6 +3,8 @@ import { PUBLIC_STATUSES, SEVERITIES } from "@watchkeeper/core/constants";
 import type { PublicStatus, Severity } from "@watchkeeper/core";
 import type { Ctx } from "../App.js";
 import { api } from "../api.js";
+import { appUrl, incidentMenu, incidentRun } from "../actions.js";
+import { copy, menuFor, More, useKeys } from "../menu.js";
 import { Link, navigate } from "../router.js";
 import type { IncidentDetail, IncidentSummary, MonitorRow } from "../types.js";
 import {
@@ -13,6 +15,7 @@ import {
   duration,
   Empty,
   Field,
+  Icon,
   Loading,
   Modal,
   StatusPill,
@@ -29,6 +32,7 @@ const TABS = [
 export function Incidents({ ctx }: { ctx: Ctx }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("active");
   const [creating, setCreating] = useState(() => new URLSearchParams(window.location.search).has("new"));
+  useKeys({ n: ctx.can("responder") && (() => setCreating(true)) });
   const { data, error } = useData(
     () => api.quiet<IncidentSummary[]>(`/api/incidents${tab ? `?status=${tab}` : ""}`),
     [tab],
@@ -41,7 +45,12 @@ export function Incidents({ ctx }: { ctx: Ctx }) {
         <h1>Incidents</h1>
         <div className="actions">
           {ctx.can("responder") && (
-            <button className="btn primary" onClick={() => setCreating(true)}>
+            <button
+              className="btn primary"
+              onClick={() => setCreating(true)}
+              data-tip="Pages whoever is on call  (N)"
+            >
+              <Icon name="plus" />
               Open an incident
             </button>
           )}
@@ -63,7 +72,7 @@ export function Incidents({ ctx }: { ctx: Ctx }) {
           </Empty>
         </div>
       ) : (
-        <div className="card" style={{ padding: 0 }}>
+        <div className="card flush">
           <div className="table-wrap">
             <table>
               <thead>
@@ -73,11 +82,20 @@ export function Incidents({ ctx }: { ctx: Ctx }) {
                   <th className="hide-sm">Severity</th>
                   <th className="hide-sm">Opened</th>
                   <th className="num">Duration</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {data.map((i) => (
-                  <tr key={i.id} className="click" onClick={() => navigate(`/incidents/${i.id}`)}>
+                  <tr
+                    key={i.id}
+                    className="click"
+                    data-s={i.status}
+                    onClick={() => navigate(`/incidents/${i.id}`)}
+                    {...menuFor(() => incidentMenu(i, ctx), `#${i.number} ${i.title}`)}
+                  >
                     <td>
                       <Link to={`/incidents/${i.id}`}>
                         <strong>
@@ -102,6 +120,37 @@ export function Incidents({ ctx }: { ctx: Ctx }) {
                       {duration(
                         (i.resolvedAt ? Date.parse(i.resolvedAt) : Date.now()) - Date.parse(i.openedAt),
                       )}
+                    </td>
+                    <td className="act-cell">
+                      <span className="acts">
+                        {ctx.can("responder") && i.status === "open" && (
+                          <button
+                            className="q"
+                            aria-label={`Acknowledge #${i.number}`}
+                            data-tip="Acknowledge"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void incidentRun(i, "acknowledge");
+                            }}
+                          >
+                            <Icon name="ack" />
+                          </button>
+                        )}
+                        {ctx.can("responder") && i.status !== "resolved" && (
+                          <button
+                            className="q"
+                            aria-label={`Resolve #${i.number}`}
+                            data-tip="Resolve"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void incidentRun(i, "resolve");
+                            }}
+                          >
+                            <Icon name="resolve" />
+                          </button>
+                        )}
+                        <More items={() => incidentMenu(i, ctx)} title={`#${i.number} ${i.title}`} />
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -204,7 +253,18 @@ export function IncidentPage({ ctx, id }: { ctx: Ctx; id: string }) {
   const [note, setNote] = useState("");
   const [update, setUpdate] = useState<{ status: PublicStatus; message: string } | null>(null);
   const [pm, setPm] = useState<string | null>(null);
+  const responder = ctx.can("responder");
+  useKeys({
+    a: responder && inc?.status === "open" && (() => void incidentRun(inc, "acknowledge").then(reload)),
+    r:
+      responder &&
+      !!inc &&
+      inc.status !== "resolved" &&
+      (() => void incidentRun(inc, "resolve").then(reload)),
+    n: responder && (() => document.querySelector<HTMLInputElement>("input[aria-label=Note]")?.focus()),
+  });
   if (!inc) return <Loading error={error} />;
+  const menu = () => incidentMenu(inc, ctx, true);
   const who = (uid?: string | null) => (uid ? (inc.people[uid]?.name ?? "someone") : null);
   const can = ctx.can("responder");
   const end = inc.resolvedAt ? Date.parse(inc.resolvedAt) : Date.now();
@@ -216,7 +276,7 @@ export function IncidentPage({ ctx, id }: { ctx: Ctx; id: string }) {
       <div className="crumbs">
         <Link to="/incidents">Incidents</Link>
       </div>
-      <div className="page-head">
+      <div className="page-head" {...menuFor(menu, `#${inc.number} ${inc.title}`)}>
         <h1>
           #{inc.number} {inc.title}
         </h1>
@@ -225,21 +285,30 @@ export function IncidentPage({ ctx, id }: { ctx: Ctx; id: string }) {
           {can && inc.status === "open" && (
             <button
               className="btn primary"
+              data-tip="Stops the escalation: you are on it  (A)"
               onClick={() => void run("acknowledge", {}, "Acknowledged: escalation stops")}
             >
+              <Icon name="ack" />
               Acknowledge
             </button>
           )}
           {can && inc.status !== "resolved" && (
-            <button className="btn" onClick={() => void run("resolve", {}, "Resolved")}>
+            <button
+              className="btn"
+              data-tip="It works again  (R)"
+              onClick={() => void run("resolve", {}, "Resolved")}
+            >
+              <Icon name="resolve" />
               Resolve
             </button>
           )}
           {can && inc.status === "resolved" && (
             <button className="btn" onClick={() => void run("reopen", {}, "Reopened")}>
+              <Icon name="reopen" />
               Reopen
             </button>
           )}
+          <More items={menu} title={`#${inc.number} ${inc.title}`} label="More actions" />
         </div>
       </div>
 
@@ -315,8 +384,37 @@ export function IncidentPage({ ctx, id }: { ctx: Ctx; id: string }) {
             <h2>Timeline</h2>
             <ul className="timeline">
               {[...inc.timeline].reverse().map((t, i) => (
-                <li key={i} className={t.kind}>
-                  <time title={dateTime(t.at)}>{ago(t.at)}</time>
+                <li
+                  key={i}
+                  className={t.kind}
+                  {...menuFor(
+                    () => [
+                      {
+                        label: "Copy this entry",
+                        icon: "copy",
+                        onSelect: () => void copy(`${dateTime(t.at)} ${t.text}`, "Entry copied"),
+                      },
+                      {
+                        label: "Copy the whole timeline",
+                        icon: "copy",
+                        onSelect: () =>
+                          void copy(
+                            inc.timeline.map((x) => `${dateTime(x.at)} ${x.text}`).join("\n"),
+                            "Timeline copied",
+                          ),
+                      },
+                      can && {
+                        label: "Add a note",
+                        icon: "note",
+                        hint: "N",
+                        onSelect: () =>
+                          document.querySelector<HTMLInputElement>("input[aria-label=Note]")?.focus(),
+                      },
+                    ],
+                    dateTime(t.at),
+                  )}
+                >
+                  <time data-tip={dateTime(t.at)}>{ago(t.at)}</time>
                   <div>
                     {t.kind === "update" ? (
                       <strong>Status update: </strong>
@@ -342,7 +440,7 @@ export function IncidentPage({ ctx, id }: { ctx: Ctx; id: string }) {
                 <input
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="Add a note for the team"
+                  placeholder="Add a note for the team  (N)"
                   aria-label="Note"
                 />
                 <button className="btn" disabled={!note.trim()}>
@@ -450,15 +548,33 @@ export function IncidentPage({ ctx, id }: { ctx: Ctx; id: string }) {
           <div className="card">
             <h2>Monitors</h2>
             {inc.monitors.length ? (
-              inc.monitors.map((m) => (
-                <div key={m.id} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
-                  <Dot status={m.status ?? "pending"} />
-                  <Link to={`/monitors/${m.id}`}>{m.name}</Link>
-                  {m.id === inc.rootMonitorId && inc.monitors.length > 1 && (
-                    <span className="tag">probable cause</span>
-                  )}
-                </div>
-              ))
+              <div className="lines">
+                {inc.monitors.map((m) => (
+                  <Link
+                    key={m.id}
+                    to={`/monitors/${m.id}`}
+                    {...menuFor(
+                      () => [
+                        { label: "Open", icon: "open", to: `/monitors/${m.id}` },
+                        {
+                          label: "Copy a link",
+                          icon: "link",
+                          onSelect: () => void copy(appUrl(`/monitors/${m.id}`), "Link copied"),
+                        },
+                      ],
+                      m.name,
+                    )}
+                  >
+                    <Dot status={m.status ?? "pending"} />
+                    <span className="grow">{m.name}</span>
+                    {m.id === inc.rootMonitorId && inc.monitors.length > 1 && (
+                      <span className="tag" data-tip="The others depend on it">
+                        probable cause
+                      </span>
+                    )}
+                  </Link>
+                ))}
+              </div>
             ) : (
               <p className="muted">None: opened by hand.</p>
             )}

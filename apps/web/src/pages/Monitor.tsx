@@ -2,11 +2,14 @@ import { useState } from "react";
 import { MONITOR_TYPE_LABELS } from "@watchkeeper/core/constants";
 import type { Ctx } from "../App.js";
 import { api, isDemo } from "../api.js";
+import { monitorActs, monitorMenu } from "../actions.js";
+import { copy, menuFor, More, useKeys } from "../menu.js";
 import { Link, navigate } from "../router.js";
 import type { MonitorDetail } from "../types.js";
 import {
   act,
   ago,
+  Icon,
   DayBars,
   Dot,
   duration,
@@ -16,7 +19,6 @@ import {
   StatusPill,
   STATUS_LABELS,
   time,
-  toast,
   useData,
 } from "../ui.js";
 
@@ -29,14 +31,17 @@ export function MonitorPage({ ctx, id }: { ctx: Ctx; id: string }) {
     [id, range],
     10_000,
   );
-  if (!data) return <Loading error={error} />;
+  const m0 = data?.monitor;
+  const a = m0 ? monitorActs(m0, ctx) : null;
+  useKeys({
+    e: a?.canEdit && (() => navigate(`/monitors/${id}/edit`)),
+    c: a?.canCheck && (() => void a.check()),
+    p: a?.canPause && (() => void a.pause()),
+  });
+  if (!data || !a) return <Loading error={error} />;
   const { monitor: m, uptime, slo } = data;
   const s = m.state;
-
-  const remove = async () => {
-    if (!confirm(`Delete ${m.name}? Its history goes too.`)) return;
-    if ((await act(() => api.del(`/api/monitors/${id}`), `${m.name} deleted`)) !== undefined) navigate("/");
-  };
+  const menu = () => monitorMenu(m, ctx, true);
 
   return (
     <>
@@ -44,16 +49,18 @@ export function MonitorPage({ ctx, id }: { ctx: Ctx; id: string }) {
         <Link to="/">Overview</Link>
         {m.group ? ` / ${m.group}` : ""}
       </div>
-      <div className="page-head">
+      <div className="page-head" {...menuFor(menu, m.name)}>
         <h1>{m.name}</h1>
         <StatusPill status={s.status} />
         {s.flapping && <StatusPill status="degraded" label="Flapping" />}
         <div className="actions">
-          {ctx.can("responder") && m.type !== "heartbeat" && !m.paused && (
+          {a.canCheck && (
             <button
               className="btn"
-              onClick={() => void act(() => api.post(`/api/monitors/${id}/check`), "Checked").then(reload)}
+              data-tip="Run a check from every location now  (C)"
+              onClick={() => void a.check().then(reload)}
             >
+              <Icon name="refresh" />
               Check now
             </button>
           )}
@@ -67,32 +74,27 @@ export function MonitorPage({ ctx, id }: { ctx: Ctx; id: string }) {
                 ).then(reload)
               }
             >
+              <Icon name="bolt" />
               {s.status === "down" ? "End the outage" : "Simulate an outage"}
             </button>
           )}
-          {ctx.can("responder") && (
+          {a.canPause && (
             <button
               className="btn"
-              onClick={() =>
-                void act(
-                  () => api.post(`/api/monitors/${id}/${m.paused ? "resume" : "pause"}`),
-                  m.paused ? "Resumed" : "Paused",
-                ).then(reload)
-              }
+              data-tip={m.paused ? "Start checking again  (P)" : "Stop checking: no alerts while paused  (P)"}
+              onClick={() => void a.pause().then(reload)}
             >
+              <Icon name={m.paused ? "play" : "pause"} />
               {m.paused ? "Resume" : "Pause"}
             </button>
           )}
-          {ctx.can("admin") && (
-            <>
-              <Link to={`/monitors/${id}/edit`} className="btn">
-                Edit
-              </Link>
-              <button className="btn danger" onClick={() => void remove()}>
-                Delete
-              </button>
-            </>
+          {a.canEdit && (
+            <Link to={`/monitors/${id}/edit`} className="btn" data-tip="Edit  (E)">
+              <Icon name="edit" />
+              Edit
+            </Link>
           )}
+          <More items={menu} title={m.name} label="More actions" />
         </div>
       </div>
 
@@ -180,7 +182,28 @@ export function MonitorPage({ ctx, id }: { ctx: Ctx; id: string }) {
                 </thead>
                 <tbody>
                   {data.recent.slice(0, 20).map((r) => (
-                    <tr key={`${r.at}-${r.location}`}>
+                    <tr
+                      key={`${r.at}-${r.location}`}
+                      {...menuFor(
+                        () => [
+                          {
+                            label: "Copy the result",
+                            icon: "copy",
+                            onSelect: () =>
+                              void copy(
+                                `${r.at} ${r.location} ${r.ok ? "ok" : "failed"}: ${r.message}${r.latencyMs !== null ? ` (${r.latencyMs} ms)` : ""}`,
+                                "Result copied",
+                              ),
+                          },
+                          a.canCheck && {
+                            label: "Check again now",
+                            icon: "refresh",
+                            onSelect: () => void a.check(),
+                          },
+                        ],
+                        `${time(r.at)} · ${r.location === "local" ? "This server" : r.location}`,
+                      )}
+                    >
                       <td className="nowrap faint">{time(r.at)}</td>
                       <td>
                         <Dot status={r.ok ? (r.degraded ? "degraded" : "up") : "down"} />{" "}
@@ -275,10 +298,9 @@ export function MonitorPage({ ctx, id }: { ctx: Ctx; id: string }) {
                 />
                 <button
                   className="btn small"
-                  onClick={() =>
-                    void navigator.clipboard.writeText(m.heartbeatUrl!).then(() => toast("Copied"))
-                  }
+                  onClick={() => void copy(m.heartbeatUrl!, "Heartbeat URL copied")}
                 >
+                  <Icon name="copy" />
                   Copy
                 </button>
               </div>
@@ -294,21 +316,25 @@ export function MonitorPage({ ctx, id }: { ctx: Ctx; id: string }) {
               {data.dependsOn.length > 0 && (
                 <>
                   <h3>Depends on</h3>
-                  {data.dependsOn.map((d) => (
-                    <div key={d.id}>
-                      <Dot status={d.status ?? "pending"} /> <Link to={`/monitors/${d.id}`}>{d.name}</Link>
-                    </div>
-                  ))}
+                  <div className="lines">
+                    {data.dependsOn.map((d) => (
+                      <Link key={d.id} to={`/monitors/${d.id}`}>
+                        <Dot status={d.status ?? "pending"} /> {d.name}
+                      </Link>
+                    ))}
+                  </div>
                 </>
               )}
               {data.dependents.length > 0 && (
                 <>
                   <h3 style={{ marginTop: 12 }}>Needed by</h3>
-                  {data.dependents.map((d) => (
-                    <div key={d.id}>
-                      <Dot status={d.status} /> <Link to={`/monitors/${d.id}`}>{d.name}</Link>
-                    </div>
-                  ))}
+                  <div className="lines">
+                    {data.dependents.map((d) => (
+                      <Link key={d.id} to={`/monitors/${d.id}`}>
+                        <Dot status={d.status} /> {d.name}
+                      </Link>
+                    ))}
+                  </div>
                 </>
               )}
               <p className="small faint" style={{ marginBottom: 0 }}>
@@ -319,19 +345,25 @@ export function MonitorPage({ ctx, id }: { ctx: Ctx; id: string }) {
           <div className="card">
             <h2>Incidents</h2>
             {data.incidents.length ? (
-              data.incidents.slice(0, 8).map((i) => (
-                <div key={i.id} style={{ marginBottom: 8 }}>
-                  <Link to={`/incidents/${i.id}`}>
-                    #{i.number} {i.title}
-                  </Link>
-                  <div className="faint small">
-                    <StatusPill status={i.status} /> {ago(i.openedAt)}
-                    {i.resolvedAt
-                      ? `, lasted ${duration(Date.parse(i.resolvedAt) - Date.parse(i.openedAt))}`
-                      : ""}
+              <div className="lines">
+                {data.incidents.slice(0, 8).map((i) => (
+                  <div
+                    key={i.id}
+                    style={{ display: "block", cursor: "pointer" }}
+                    onClick={() => navigate(`/incidents/${i.id}`)}
+                  >
+                    <Link to={`/incidents/${i.id}`}>
+                      #{i.number} {i.title}
+                    </Link>
+                    <div className="faint small">
+                      <StatusPill status={i.status} /> {ago(i.openedAt)}
+                      {i.resolvedAt
+                        ? `, lasted ${duration(Date.parse(i.resolvedAt) - Date.parse(i.openedAt))}`
+                        : ""}
+                    </div>
                   </div>
-                </div>
-              ))
+                ))}
+              </div>
             ) : (
               <p className="muted">None.</p>
             )}

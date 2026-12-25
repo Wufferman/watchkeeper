@@ -165,7 +165,9 @@ function toInput(f: Form, paused: boolean) {
 }
 
 export function MonitorForm({ ctx, id }: { ctx: Ctx; id?: string }) {
-  const [f, setF] = useState<Form | null>(id ? null : blank);
+  // "Duplicate" in a monitor's menu opens this form filled in from that monitor (?from=its id).
+  const from = id ? null : new URLSearchParams(location.search).get("from");
+  const [f, setF] = useState<Form | null>(id || from ? null : blank);
   const [paused, setPaused] = useState(false);
   const [others, setOthers] = useState<MonitorRow[]>([]);
   const [policies, setPolicies] = useState<Policy[]>([]);
@@ -185,7 +187,12 @@ export function MonitorForm({ ctx, id }: { ctx: Ctx; id?: string }) {
         setF(fromMonitor(d.monitor));
         setPaused(d.monitor.paused);
       });
-  }, [id]);
+    else if (from)
+      void api.get<{ monitor: Monitor }>(`/api/monitors/${from}?range=1h`).then(
+        (d) => setF({ ...fromMonitor(d.monitor), name: `${d.monitor.name} (copy)` }),
+        () => setF(blank),
+      );
+  }, [id, from]);
 
   if (!ctx.can("admin")) return <div className="form-error">Only an administrator can change monitors.</div>;
   if (!f) return <Loading />;

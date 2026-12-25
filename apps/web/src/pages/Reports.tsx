@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { IncidentStats, Slo, Uptime } from "@watchkeeper/core";
 import { api, download } from "../api.js";
-import { Link } from "../router.js";
-import { duration, Loading, pct, useData } from "../ui.js";
+import { copy, menuFor } from "../menu.js";
+import { Link, navigate } from "../router.js";
+import { duration, Icon, Loading, pct, useData } from "../ui.js";
 
 interface Report {
   from: string;
@@ -54,11 +55,18 @@ export function Reports() {
         <div className="actions">
           <button
             className="btn"
+            data-tip="One row per monitor, for a spreadsheet"
             onClick={() => void download(`/api/reports/csv?${q}`, `watchkeeper-${period.key}.csv`)}
           >
+            <Icon name="download" />
             Download CSV
           </button>
-          <button className="btn" onClick={() => window.print()}>
+          <button
+            className="btn"
+            onClick={() => window.print()}
+            data-tip="Prints in light colours, without the menus"
+          >
+            <Icon name="print" />
             Print or save as PDF
           </button>
         </div>
@@ -95,7 +103,7 @@ export function Reports() {
               <div className="label">Mean time to resolve</div>
             </div>
           </div>
-          <div className="card" style={{ padding: 0 }}>
+          <div className="card flush">
             <div className="table-wrap">
               <table>
                 <thead>
@@ -117,7 +125,27 @@ export function Reports() {
                         ? Math.min(1, Math.max(0, 1 - m.slo.budgetLeftSeconds / m.slo.budgetSeconds))
                         : 0;
                       return (
-                        <tr key={m.id}>
+                        <tr
+                          key={m.id}
+                          className="click"
+                          data-s={m.slo.met === false ? "down" : undefined}
+                          onClick={() => navigate(`/monitors/${m.id}`)}
+                          {...menuFor(
+                            () => [
+                              { label: "Open the monitor", icon: "open", to: `/monitors/${m.id}` },
+                              {
+                                label: "Copy this row",
+                                icon: "copy",
+                                onSelect: () =>
+                                  void copy(
+                                    `${m.name}\t${pct(m.percent, 3)}\tSLO ${m.slo.target}%\t${m.incidents} incidents`,
+                                    "Row copied",
+                                  ),
+                              },
+                            ],
+                            m.name,
+                          )}
+                        >
                           <td>
                             <Link to={`/monitors/${m.id}`}>{m.name}</Link>
                             {m.group && <div className="small faint">{m.group}</div>}
@@ -150,11 +178,11 @@ export function Reports() {
                                 style={{
                                   width: 60,
                                   height: 6,
-                                  background: "var(--idle-soft)",
+                                  background: "var(--line-strong)",
                                   borderRadius: 3,
                                   overflow: "hidden",
                                 }}
-                                title={`${Math.round(used * 100)}% of the budget used`}
+                                data-tip={`${Math.round(used * 100)}% of the error budget used`}
                               >
                                 <span
                                   style={{

@@ -1,8 +1,11 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { openMenu, type Items } from "./menu.js";
+import { Palette, showPalette } from "./palette.js";
+import { setTheme, theme } from "./theme.js";
 import { api, isDemo, setCsrf } from "./api.js";
 import { Link, match, navigate, usePath } from "./router.js";
 import type { Me, Overview, Session } from "./types.js";
-import { Icon, ProgressBar } from "./ui.js";
+import { Avatar, Dot, Icon, ProgressBar, type IconName } from "./ui.js";
 import { SignIn } from "./pages/SignIn.js";
 import { DemoBanner } from "./pages/DemoBanner.js";
 
@@ -91,6 +94,8 @@ function Routes({ path }: { path: string }) {
   return <Shell me={session.user} name={session.name} path={path} onSignOut={load} />;
 }
 
+const ROLE_NAMES = { admin: "Administrator", responder: "Responder", viewer: "Viewer" } as const;
+
 function Shell({ me, name, path, onSignOut }: { me: Me; name: string; path: string; onSignOut: () => void }) {
   const ctx: Ctx = { me, can: (r) => RANK[me.role] >= RANK[r] };
   useEffect(() => {
@@ -100,24 +105,45 @@ function Shell({ me, name, path, onSignOut }: { me: Me; name: string; path: stri
     }, 1500);
     return () => clearTimeout(t);
   }, []);
-  const [active, setActive] = useState(0);
+  // The watch bar: how many monitors are up, degraded and down, and how many incidents are open, kept current.
+  const [watch, setWatch] = useState<{ up: number; degraded: number; down: number; open: number } | null>(
+    null,
+  );
   useEffect(() => {
     const load = () =>
       api
         .quiet<Overview>("/api/overview")
-        .then((o) => setActive(o.incidents.filter((i) => i.status === "open").length))
+        .then((o) =>
+          setWatch({
+            up: o.counts.up,
+            degraded: o.counts.degraded,
+            down: o.counts.down,
+            open: o.incidents.filter((i) => i.status === "open").length,
+          }),
+        )
         .catch(() => {});
     load();
     const t = setInterval(load, 15000);
-    return () => clearInterval(t);
+    window.addEventListener("wk:changed", load);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("wk:changed", load);
+    };
   }, [path]);
+  const active = watch?.open ?? 0;
   useEffect(() => {
     document.title = active ? `(${active}) ${name}` : name;
   }, [active, name]);
+  const [, setThemeShown] = useState(theme());
+  useEffect(() => {
+    const on = () => setThemeShown(theme());
+    window.addEventListener("wk:theme", on);
+    return () => window.removeEventListener("wk:theme", on);
+  }, []);
 
-  const nav: [string, string, Parameters<typeof Icon>[0]["name"], ReactNode?][] = [
+  const nav: [string, string, IconName][] = [
     ["/", "Overview", "overview"],
-    ["/incidents", "Incidents", "incidents", active ? <span className="count">{active}</span> : null],
+    ["/incidents", "Incidents", "incidents"],
     ["/oncall", "On-call", "oncall"],
     ["/pages", "Status pages", "pages"],
     ["/maintenance", "Maintenance", "maintenance"],
@@ -127,12 +153,29 @@ function Shell({ me, name, path, onSignOut }: { me: Me; name: string; path: stri
   ];
   const on = (to: string) =>
     to === "/" ? path === "/" || path.startsWith("/monitors") : path.startsWith(to);
+  const count = (to: string) =>
+    to === "/incidents" && active ? <span className="count">{active}</span> : null;
 
   const signOut = async () => {
     await api.post("/api/logout");
     onSignOut();
     navigate("/");
   };
+  const dark = theme() === "dark";
+  const toggleTheme = () => setTheme(dark ? "light" : "dark");
+  const meMenu = (): Items => [
+    { label: "Your account", icon: "key", to: "/settings/account" },
+    { label: "Search and commands", icon: "search", hint: "Ctrl K", onSelect: showPalette },
+    { label: dark ? "Light theme" : "Dark theme", icon: dark ? "light" : "dark", onSelect: toggleTheme },
+    "-",
+    !isDemo && { label: "Sign out", icon: "logout", onSelect: () => void signOut() },
+  ];
+  // On a phone the bottom bar has room for four places; the rest are under "More".
+  const moreMenu = (): Items => [
+    ...nav.slice(4).map(([to, label, icon]) => ({ label, icon, to })),
+    "-",
+    ...meMenu(),
+  ];
 
   let page: ReactNode;
   let m: Record<string, string> | null;
@@ -159,42 +202,117 @@ function Shell({ me, name, path, onSignOut }: { me: Me; name: string; path: stri
       </div>
     );
 
+  const strip: [keyof NonNullable<typeof watch>, string, string][] = [
+    ["down", "down", "down"],
+    ["degraded", "degraded", "degraded"],
+    ["up", "up", "up"],
+  ];
+
   return (
     <>
       {isDemo && <DemoBanner />}
-      <div className="layout">
-        <aside className="sidebar">
-          <Link to="/" className="brand" aria-label={name}>
+      <header className="top">
+        <div className="bar">
+          <Link to="/" className="brand" aria-label={`${name}: overview`}>
             <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
             <span>{name}</span>
           </Link>
-          <nav className="nav">
-            {nav.map(([to, label, icon, extra]) => (
-              <Link key={to} to={to} className={on(to) ? "active" : ""} aria-label={label}>
-                <Icon name={icon} />
-                <span className="label">{label}</span>
-                {extra}
-              </Link>
-            ))}
-          </nav>
+          {watch && (
+            <div className="watch" role="group" aria-label="Monitors by status">
+              {strip.map(([k, label, status]) => (
+                <button
+                  key={k}
+                  className={watch[k] ? "" : "zero"}
+                  data-tip={`Show the monitors that are ${label}`}
+                  onClick={() => navigate(`/?status=${status}`)}
+                >
+                  <Dot status={status} title={`${watch[k]} ${label}`} />
+                  {watch[k]}
+                  <span className="lbl">{label}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="grow" />
-          <div className="me">
-            <strong>{me.name}</strong>
-            <span>
-              {me.role === "admin" ? "Administrator" : me.role === "responder" ? "Responder" : "Viewer"}
-            </span>
-            {!isDemo && (
-              <>
-                {" · "}
-                <button onClick={() => void signOut()}>Sign out</button>
-              </>
-            )}
-          </div>
-        </aside>
-        <main>
-          <Suspense fallback={<div className="page-loading" aria-busy="true" />}>{page}</Suspense>
-        </main>
-      </div>
+          <button
+            className="search-btn"
+            onClick={showPalette}
+            aria-label="Search and commands"
+            data-tip="Search and commands"
+          >
+            <Icon name="search" />
+            <span>Search or jump to…</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <button
+            className="icon-btn hide-sm"
+            onClick={toggleTheme}
+            aria-label={dark ? "Light theme" : "Dark theme"}
+            data-tip={dark ? "Light theme" : "Dark theme"}
+          >
+            <Icon name={dark ? "light" : "dark"} />
+          </button>
+          <button
+            className="me-btn"
+            aria-haspopup="menu"
+            aria-label={`${me.name}, ${ROLE_NAMES[me.role]}`}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              openMenu(
+                { x: r.right, y: r.bottom, anchor: r },
+                meMenu(),
+                `${me.name} · ${ROLE_NAMES[me.role]}`,
+              );
+            }}
+          >
+            <Avatar id={me.id} name={me.name} />
+            <span className="name">{me.name}</span>
+          </button>
+        </div>
+        <nav className="tabs-main" aria-label="Sections">
+          {nav.map(([to, label, icon]) => (
+            <Link
+              key={to}
+              to={to}
+              className={on(to) ? "active" : ""}
+              aria-current={on(to) ? "page" : undefined}
+            >
+              <Icon name={icon} />
+              {label}
+              {count(to)}
+            </Link>
+          ))}
+        </nav>
+      </header>
+      <main>
+        <Suspense fallback={<div className="page-loading" aria-busy="true" />}>{page}</Suspense>
+      </main>
+      <nav className="bottom-nav" aria-label="Sections">
+        {nav.slice(0, 4).map(([to, label, icon]) => (
+          <Link
+            key={to}
+            to={to}
+            className={on(to) ? "active" : ""}
+            aria-current={on(to) ? "page" : undefined}
+          >
+            <Icon name={icon} />
+            {label === "Status pages" ? "Pages" : label}
+            {count(to)}
+          </Link>
+        ))}
+        <button
+          className={nav.slice(4).some(([to]) => on(to)) ? "active" : ""}
+          aria-haspopup="menu"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            openMenu({ x: r.right, y: r.top, anchor: r }, moreMenu(), `${me.name} · ${ROLE_NAMES[me.role]}`);
+          }}
+        >
+          <Icon name="menu" />
+          More
+        </button>
+      </nav>
+      <Palette ctx={ctx} nav={nav} />
     </>
   );
 }

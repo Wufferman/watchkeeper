@@ -62,3 +62,15 @@ export function Link({
     </a>
   );
 }
+
+/** A query parameter of the current address, kept current as the address changes. */
+export function useQuery(name: string): string | null {
+  const read = () => new URLSearchParams(window.location.search).get(name);
+  const [v, setV] = useState(read);
+  useEffect(() => {
+    const on = () => setV(read());
+    window.addEventListener("popstate", on);
+    return () => window.removeEventListener("popstate", on);
+  }, [name]);
+  return v;
+}

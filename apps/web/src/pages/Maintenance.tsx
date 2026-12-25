@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { Maintenance } from "@watchkeeper/core";
 import type { Ctx } from "../App.js";
 import { api } from "../api.js";
+import { confirmDelete } from "../actions.js";
+import { copy, menuFor, More, type Items } from "../menu.js";
 import type { MonitorRow } from "../types.js";
 import {
   act,
@@ -9,6 +11,7 @@ import {
   Empty,
   Field,
   fromLocalInput,
+  Icon,
   Loading,
   Modal,
   StatusPill,
@@ -19,7 +22,10 @@ import {
 
 export function MaintenancePage({ ctx }: { ctx: Ctx }) {
   const { data, error, reload } = useData(() => api.get<Maintenance[]>("/api/maintenance"), []);
-  const [edit, setEdit] = useState<Maintenance | "new" | null>(null);
+  // "Schedule maintenance" in a monitor's menu opens the form with that monitor chosen.
+  const [edit, setEdit] = useState<Maintenance | "new" | null>(() =>
+    new URLSearchParams(location.search).has("new") ? "new" : null,
+  );
   if (!data) return <Loading error={error} />;
   const now = Date.now();
   const state = (w: Maintenance) =>
@@ -32,6 +38,7 @@ export function MaintenancePage({ ctx }: { ctx: Ctx }) {
         <div className="actions">
           {ctx.can("responder") && (
             <button className="btn primary" onClick={() => setEdit("new")}>
+              <Icon name="plus" />
               Plan maintenance
             </button>
           )}
@@ -46,83 +53,162 @@ export function MaintenancePage({ ctx }: { ctx: Ctx }) {
           <Empty title="No maintenance planned" />
         </div>
       ) : (
-        <div className="card" style={{ padding: 0 }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Window</th>
-                <th>When</th>
-                <th className="num">Monitors</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((w) => (
-                <tr key={w.id}>
-                  <td>
-                    <strong>{w.title}</strong>{" "}
-                    {state(w) === "now" ? (
-                      <StatusPill status="maintenance" label="Now" />
-                    ) : state(w) === "planned" ? (
-                      <StatusPill status="pending" label="Planned" />
-                    ) : null}
-                    {w.description && <div className="small faint">{w.description}</div>}
-                  </td>
-                  <td className="small nowrap">
-                    {dateTime(w.startsAt)} – {dateTime(w.endsAt)}
-                  </td>
-                  <td className="num">{w.monitorIds.length}</td>
-                  <td className="num nowrap">
-                    {ctx.can("responder") && state(w) !== "done" && (
-                      <>
-                        {state(w) === "now" && (
-                          <button
-                            className="btn small"
-                            onClick={() =>
-                              void act(
-                                () =>
-                                  api.put(`/api/maintenance/${w.id}`, {
-                                    ...w,
-                                    endsAt: new Date().toISOString(),
-                                  }),
-                                "Ended",
-                              ).then(reload)
-                            }
-                          >
-                            End now
-                          </button>
-                        )}{" "}
-                        <button className="btn small" onClick={() => setEdit(w)}>
-                          Edit
-                        </button>
-                      </>
-                    )}
-                  </td>
+        <div className="card flush">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Window</th>
+                  <th className="hide-sm">When</th>
+                  <th className="num hide-sm">Monitors</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {sorted.map((w) => {
+                  const st = state(w);
+                  const can = ctx.can("responder");
+                  const endNow = () =>
+                    act(
+                      () => api.put(`/api/maintenance/${w.id}`, { ...w, endsAt: new Date().toISOString() }),
+                      "Ended: alerts are on again",
+                    );
+                  const startNow = () =>
+                    act(
+                      () => api.put(`/api/maintenance/${w.id}`, { ...w, startsAt: new Date().toISOString() }),
+                      "Started: alerts are off for its monitors",
+                    );
+                  const extend = () =>
+                    act(
+                      () =>
+                        api.put(`/api/maintenance/${w.id}`, {
+                          ...w,
+                          endsAt: new Date(Date.parse(w.endsAt) + 3_600_000).toISOString(),
+                        }),
+                      "One hour longer",
+                    );
+                  const menu = (): Items => [
+                    can && st === "now" && { label: "End now", icon: "stop", onSelect: () => void endNow() },
+                    can &&
+                      st === "now" && {
+                        label: "One hour longer",
+                        icon: "plus",
+                        onSelect: () => void extend(),
+                      },
+                    can &&
+                      st === "planned" && {
+                        label: "Start now",
+                        icon: "play",
+                        onSelect: () => void startNow(),
+                      },
+                    can && st !== "done" && { label: "Edit", icon: "edit", onSelect: () => setEdit(w) },
+                    can && {
+                      label: "Plan one like it",
+                      icon: "duplicate",
+                      onSelect: () => setEdit({ ...w, id: "", title: `${w.title} (again)` }),
+                    },
+                    "-",
+                    {
+                      label: "Copy as text",
+                      icon: "copy",
+                      onSelect: () =>
+                        void copy(`${w.title}: ${dateTime(w.startsAt)} – ${dateTime(w.endsAt)}`),
+                    },
+                    "-",
+                    can && {
+                      label: st === "done" ? "Delete" : "Cancel the window",
+                      icon: "delete",
+                      danger: true,
+                      onSelect: confirmDelete(w.title, `/api/maintenance/${w.id}`),
+                    },
+                  ];
+                  return (
+                    <tr
+                      key={w.id}
+                      data-s={st === "now" ? "maintenance" : undefined}
+                      {...menuFor(menu, w.title)}
+                    >
+                      <td className="fill">
+                        <strong>{w.title}</strong>{" "}
+                        {st === "now" ? (
+                          <StatusPill status="maintenance" label="Now" />
+                        ) : st === "planned" ? (
+                          <StatusPill status="pending" label="Planned" />
+                        ) : null}
+                        {w.description && <div className="small faint ellipsis">{w.description}</div>}
+                        <div className="small faint show-sm">
+                          {dateTime(w.startsAt)} – {dateTime(w.endsAt)}
+                        </div>
+                      </td>
+                      <td className="small nowrap hide-sm">
+                        {dateTime(w.startsAt)} – {dateTime(w.endsAt)}
+                      </td>
+                      <td className="num hide-sm">{w.monitorIds.length}</td>
+                      <td className="act-cell">
+                        <span className="acts">
+                          {can && st === "now" && (
+                            <button
+                              className="q"
+                              aria-label={`End ${w.title} now`}
+                              data-tip="End now"
+                              onClick={() => void endNow()}
+                            >
+                              <Icon name="stop" />
+                            </button>
+                          )}
+                          {can && st !== "done" && (
+                            <button
+                              className="q"
+                              aria-label={`Edit ${w.title}`}
+                              data-tip="Edit"
+                              onClick={() => setEdit(w)}
+                            >
+                              <Icon name="edit" />
+                            </button>
+                          )}
+                          <More items={menu} title={w.title} />
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
-      {edit && <WindowForm w={edit === "new" ? null : edit} onClose={() => setEdit(null)} onSaved={reload} />}
+      {edit && (
+        <WindowForm
+          w={edit === "new" || !edit.id ? null : edit}
+          copyOf={edit !== "new" && !edit.id ? edit : undefined}
+          onClose={() => setEdit(null)}
+          onSaved={reload}
+        />
+      )}
     </>
   );
 }
 
 function WindowForm({
   w,
+  copyOf,
   onClose,
   onSaved,
 }: {
   w: Maintenance | null;
+  copyOf?: Maintenance;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const start = new Date(Date.now() + 3_600_000);
   start.setMinutes(0, 0, 0);
-  const [title, setTitle] = useState(w?.title ?? "");
-  const [description, setDescription] = useState(w?.description ?? "");
-  const [monitorIds, setMonitorIds] = useState<string[]>(w?.monitorIds ?? []);
+  const from = w ?? copyOf;
+  const asked = new URLSearchParams(location.search).get("monitor");
+  const [title, setTitle] = useState(from?.title ?? "");
+  const [description, setDescription] = useState(from?.description ?? "");
+  const [monitorIds, setMonitorIds] = useState<string[]>(from?.monitorIds ?? (asked ? [asked] : []));
   const [startsAt, setStartsAt] = useState(toLocalInput(w?.startsAt ?? start.toISOString()));
   const [endsAt, setEndsAt] = useState(
     toLocalInput(w?.endsAt ?? new Date(start.getTime() + 3_600_000).toISOString()),

@@ -3,7 +3,9 @@ import { CHANNEL_TYPE_LABELS, CHANNEL_TYPES, ROLE_LABELS, ROLES } from "@watchke
 import type { Channel, ChannelType, Role, User } from "@watchkeeper/core";
 import type { Ctx } from "../App.js";
 import { api } from "../api.js";
-import { act, Avatar, Empty, Field, Loading, Modal, useData, useSubmit } from "../ui.js";
+import { confirmDelete } from "../actions.js";
+import { copy, menuFor, More, type Items } from "../menu.js";
+import { act, Avatar, Empty, Field, Icon, Loading, Modal, useData, useSubmit } from "../ui.js";
 
 const TARGET: Record<ChannelType, { label: string; placeholder: string; hint: string } | null> = {
   email: { label: "Addresses", placeholder: "ops@example.com, cto@example.com", hint: "Comma separated." },
@@ -35,6 +37,14 @@ const TARGET: Record<ChannelType, { label: string; placeholder: string; hint: st
   atrium: null,
 };
 
+const host = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
 export function Channels({ ctx }: { ctx: Ctx }) {
   const { data, error, reload } = useData(async () => {
     const [channels, users] = await Promise.all([
@@ -47,6 +57,8 @@ export function Channels({ ctx }: { ctx: Ctx }) {
   const [editU, setEditU] = useState<User | "new" | null>(null);
   if (!data) return <Loading error={error} />;
   const admin = ctx.can("admin");
+  const test = (c: Channel) => act(() => api.post(`/api/channels/${c.id}/test`), `Test sent to ${c.name}`);
+  const testUser = (u: User) => act(() => api.post(`/api/users/${u.id}/test`), `Test sent to ${u.name}`);
 
   return (
     <>
@@ -56,9 +68,11 @@ export function Channels({ ctx }: { ctx: Ctx }) {
           {admin && (
             <>
               <button className="btn" onClick={() => setEditU("new")}>
+                <Icon name="plus" />
                 Add a person
               </button>
               <button className="btn primary" onClick={() => setEditC("new")}>
+                <Icon name="plus" />
                 Add a channel
               </button>
             </>
@@ -66,90 +80,158 @@ export function Channels({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <div className="grid two">
-        <div className="card" style={{ padding: 0 }}>
-          <h2 style={{ padding: "14px 16px 0" }}>Channels</h2>
+        <div className="card flush">
+          <h2>Channels</h2>
           <p className="muted small" style={{ padding: "0 16px" }}>
             Team places to post alerts. Escalation policies decide which ones hear about what.
           </p>
           {data.channels.length ? (
             <table>
               <tbody>
-                {data.channels.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <strong>{c.name}</strong>
-                      <div className="small faint ellipsis" style={{ maxWidth: 260 }}>
-                        {CHANNEL_TYPE_LABELS[c.type]}
-                        {c.target ? ` · ${c.type === "email" ? c.target : new URL(c.target).host}` : ""}
-                      </div>
-                    </td>
-                    <td className="num nowrap">
-                      {ctx.can("responder") && (
-                        <button
-                          className="btn small"
-                          onClick={() =>
-                            void act(() => api.post(`/api/channels/${c.id}/test`), `Test sent to ${c.name}`)
-                          }
-                        >
-                          Test
-                        </button>
-                      )}{" "}
-                      {admin && (
-                        <button className="btn small" onClick={() => setEditC(c)}>
-                          Edit
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {data.channels.map((c) => {
+                  const menu = (): Items => [
+                    ctx.can("responder") && {
+                      label: "Send a test",
+                      icon: "send",
+                      onSelect: () => void test(c),
+                    },
+                    admin && { label: "Edit", icon: "edit", onSelect: () => setEditC(c) },
+                    "-",
+                    c.target && {
+                      label: c.type === "email" ? "Copy the address" : "Copy the URL",
+                      icon: "copy",
+                      onSelect: () => void copy(c.target, "Copied"),
+                    },
+                    "-",
+                    admin && {
+                      label: "Delete",
+                      icon: "delete",
+                      danger: true,
+                      onSelect: confirmDelete(c.name, `/api/channels/${c.id}`),
+                    },
+                  ];
+                  return (
+                    <tr key={c.id} {...menuFor(menu, c.name)}>
+                      <td className="fill">
+                        <strong>{c.name}</strong>
+                        <div className="small faint ellipsis">
+                          {CHANNEL_TYPE_LABELS[c.type]}
+                          {c.target ? ` · ${c.type === "email" ? c.target : host(c.target)}` : ""}
+                        </div>
+                      </td>
+                      <td className="act-cell">
+                        <span className="acts">
+                          {ctx.can("responder") && (
+                            <button
+                              className="q"
+                              aria-label={`Send a test to ${c.name}`}
+                              data-tip="Send a test"
+                              onClick={() => void test(c)}
+                            >
+                              <Icon name="send" />
+                            </button>
+                          )}
+                          {admin && (
+                            <button
+                              className="q"
+                              aria-label={`Edit ${c.name}`}
+                              data-tip="Edit"
+                              onClick={() => setEditC(c)}
+                            >
+                              <Icon name="edit" />
+                            </button>
+                          )}
+                          <More items={menu} title={c.name} />
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           ) : (
             <Empty title="No channels">Slack, Teams, Discord, email, ntfy or any webhook.</Empty>
           )}
         </div>
-        <div className="card" style={{ padding: 0 }}>
-          <h2 style={{ padding: "14px 16px 0" }}>People</h2>
+        <div className="card flush">
+          <h2>People</h2>
           <p className="muted small" style={{ padding: "0 16px" }}>
             People are paged by email, and by phone push with a ntfy topic. Each alert has a link to
             acknowledge it.
           </p>
           <table>
             <tbody>
-              {data.users.map((u) => (
-                <tr key={u.id}>
-                  <td>
-                    <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                      <Avatar id={u.id} name={u.name} />
-                      <div>
-                        <strong>{u.name}</strong>{" "}
-                        {u.id === ctx.me.id && <span className="faint small">(you)</span>}
-                        <div className="small faint">
-                          {ROLE_LABELS[u.role]} · {u.email}
-                          {u.notify.ntfyTopic ? " · phone push" : ""}
+              {data.users.map((u) => {
+                const self = u.id === ctx.me.id;
+                const menu = (): Items => [
+                  (admin || self) && {
+                    label: "Send a test alert",
+                    icon: "send",
+                    onSelect: () => void testUser(u),
+                  },
+                  (admin || self) && { label: "Edit", icon: "edit", onSelect: () => setEditU(u) },
+                  "-",
+                  {
+                    label: "Copy the email address",
+                    icon: "copy",
+                    onSelect: () => void copy(u.email, "Address copied"),
+                  },
+                  {
+                    label: "Email them",
+                    icon: "external",
+                    onSelect: () => void (location.href = `mailto:${u.email}`),
+                  },
+                  "-",
+                  admin &&
+                    !self && {
+                      label: "Delete",
+                      icon: "delete",
+                      danger: true,
+                      onSelect: confirmDelete(u.name, `/api/users/${u.id}`),
+                    },
+                ];
+                return (
+                  <tr key={u.id} {...menuFor(menu, u.name)}>
+                    <td className="fill">
+                      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                        <Avatar id={u.id} name={u.name} />
+                        <div style={{ minWidth: 0 }}>
+                          <strong>{u.name}</strong> {self && <span className="faint small">(you)</span>}
+                          <div className="small faint ellipsis">
+                            {ROLE_LABELS[u.role]} · {u.email}
+                            {u.notify.ntfyTopic ? " · phone push" : ""}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </td>
-                  <td className="num nowrap">
-                    {(admin || u.id === ctx.me.id) && (
-                      <>
-                        <button
-                          className="btn small"
-                          onClick={() =>
-                            void act(() => api.post(`/api/users/${u.id}/test`), `Test sent to ${u.name}`)
-                          }
-                        >
-                          Test
-                        </button>{" "}
-                        <button className="btn small" onClick={() => setEditU(u)}>
-                          Edit
-                        </button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="act-cell">
+                      <span className="acts">
+                        {(admin || self) && (
+                          <>
+                            <button
+                              className="q"
+                              aria-label={`Send a test to ${u.name}`}
+                              data-tip="Send a test alert"
+                              onClick={() => void testUser(u)}
+                            >
+                              <Icon name="send" />
+                            </button>
+                            <button
+                              className="q"
+                              aria-label={`Edit ${u.name}`}
+                              data-tip="Edit"
+                              onClick={() => setEditU(u)}
+                            >
+                              <Icon name="edit" />
+                            </button>
+                          </>
+                        )}
+                        <More items={menu} title={u.name} />
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

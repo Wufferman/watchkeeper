@@ -2,7 +2,9 @@ import { useState } from "react";
 import type { Delivery, Policy, Probe, Settings } from "@watchkeeper/core";
 import type { Ctx } from "../App.js";
 import { api, isDemo } from "../api.js";
-import { Link } from "../router.js";
+import { confirmDelete } from "../actions.js";
+import { copy, menuFor, More, type Items } from "../menu.js";
+import { Link, navigate } from "../router.js";
 import { act, ago, Dot, Empty, Field, Loading, toast, useData, useSubmit } from "../ui.js";
 
 const TABS = [
@@ -159,8 +161,16 @@ function Discovery({ ctx }: { ctx: Ctx }) {
       </div>
     );
   const fresh = data.proposals.filter((p) => !p.monitorId);
+  const toggle = (ref: string) =>
+    setPicked((s) => (s.has(ref) ? new Set([...s].filter((x) => x !== ref)) : new Set([...s, ref])));
+  const accept = (refs: string[]) =>
+    act(() => api.post<{ created: number }>("/api/discovery/accept", { refs })).then((r) => {
+      if (r) toast(`${r.created} monitor${r.created === 1 ? "" : "s"} added`);
+      setPicked(new Set());
+      void reload();
+    });
   return (
-    <div className="card" style={{ padding: 0 }}>
+    <div className="card flush">
       <div className="toolbar" style={{ padding: "14px 16px 0" }}>
         <h2 style={{ margin: 0 }}>Services found</h2>
         <span className="faint small">
@@ -173,72 +183,100 @@ function Discovery({ ctx }: { ctx: Ctx }) {
           <button
             className="btn small primary"
             disabled={!picked.size}
-            onClick={() =>
-              void act(() =>
-                api.post<{ created: number }>("/api/discovery/accept", { refs: [...picked] }),
-              ).then((r) => {
-                if (r) toast(`${r.created} monitor${r.created === 1 ? "" : "s"} added`);
-                setPicked(new Set());
-                void reload();
-              })
-            }
+            onClick={() => void accept([...picked])}
           >
             Watch {picked.size || ""} selected
           </button>
         </div>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th />
-            <th>Service</th>
-            <th>Check</th>
-            <th className="hide-sm">Depends on</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.proposals.map((p) => (
-            <tr key={p.ref}>
-              <td style={{ width: 30 }}>
-                {p.monitorId ? (
-                  <Dot status="up" title="Watched" />
-                ) : (
-                  <input
-                    type="checkbox"
-                    checked={picked.has(p.ref)}
-                    onChange={(e) =>
-                      setPicked((s) =>
-                        e.target.checked
-                          ? new Set([...s, p.ref])
-                          : new Set([...s].filter((x) => x !== p.ref)),
-                      )
-                    }
-                    aria-label={`Watch ${p.name}`}
-                  />
-                )}
-              </td>
-              <td>
-                {p.monitorId ? (
-                  <Link to={`/monitors/${p.monitorId}`}>{p.name}</Link>
-                ) : (
-                  <strong>{p.name}</strong>
-                )}
-                <div className="small faint">
-                  {p.system}
-                  {p.group ? ` · ${p.group}` : ""}
-                </div>
-              </td>
-              <td className="small mono">
-                {p.type} {p.target}
-              </td>
-              <td className="small hide-sm">
-                {p.dependsOnRefs.map((r) => data.proposals.find((x) => x.ref === r)?.name ?? r).join(", ") ||
-                  "–"}
-              </td>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th />
+              <th>Service</th>
+              <th className="hide-sm">Check</th>
+              <th className="hide-sm">Depends on</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.proposals.map((p) => (
+              <tr
+                key={p.ref}
+                className={p.monitorId ? "click" : undefined}
+                onClick={(e) => {
+                  // A click anywhere on a new service's row picks it; a watched one opens its monitor.
+                  if ((e.target as HTMLElement).closest("a, input, button")) return;
+                  if (p.monitorId) navigate(`/monitors/${p.monitorId}`);
+                  else toggle(p.ref);
+                }}
+                style={p.monitorId ? undefined : { cursor: "pointer" }}
+                {...menuFor(
+                  () => [
+                    p.monitorId && {
+                      label: "Open its monitor",
+                      icon: "open",
+                      to: `/monitors/${p.monitorId}`,
+                    },
+                    !p.monitorId && {
+                      label: "Watch it now",
+                      icon: "eye",
+                      onSelect: () => void accept([p.ref]),
+                    },
+                    !p.monitorId && {
+                      label: picked.has(p.ref) ? "Unpick" : "Pick",
+                      icon: "check",
+                      onSelect: () => toggle(p.ref),
+                    },
+                    "-",
+                    {
+                      label: "Copy the target",
+                      icon: "copy",
+                      onSelect: () => void copy(p.target, "Target copied"),
+                    },
+                  ],
+                  p.name,
+                )}
+              >
+                <td style={{ width: 30 }}>
+                  {p.monitorId ? (
+                    <Dot status="up" title="Watched" />
+                  ) : (
+                    <input
+                      type="checkbox"
+                      checked={picked.has(p.ref)}
+                      onChange={() => toggle(p.ref)}
+                      aria-label={`Watch ${p.name}`}
+                    />
+                  )}
+                </td>
+                <td>
+                  {p.monitorId ? (
+                    <Link to={`/monitors/${p.monitorId}`}>{p.name}</Link>
+                  ) : (
+                    <strong>{p.name}</strong>
+                  )}
+                  <div className="small faint">
+                    {p.system}
+                    {p.group ? ` · ${p.group}` : ""}
+                  </div>
+                  <div className="small faint mono show-sm" style={{ overflowWrap: "anywhere" }}>
+                    {p.type} {p.target}
+                  </div>
+                </td>
+                <td className="small mono hide-sm" style={{ overflowWrap: "anywhere" }}>
+                  {p.type} {p.target}
+                </td>
+                <td className="small hide-sm">
+                  {p.dependsOnRefs
+                    .map((r) => data.proposals.find((x) => x.ref === r)?.name ?? r)
+                    .join(", ") || "–"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {!!data.gone?.length && (
         <div className="callout info" style={{ margin: 16 }}>
           No longer in the inventory: {data.gone.map((g) => g.name).join(", ")}. Delete their monitors if they
@@ -260,8 +298,8 @@ function Probes({ ctx }: { ctx: Ctx }) {
   const url = isDemo ? "https://watchkeeper.example.com" : window.location.origin;
   return (
     <div className="grid side">
-      <div className="card" style={{ padding: 0 }}>
-        <h2 style={{ padding: "14px 16px 0" }}>Probes</h2>
+      <div className="card flush">
+        <h2>Probes</h2>
         <p className="muted small" style={{ padding: "0 16px" }}>
           A probe checks from somewhere else: another region, or inside a private network. With two or more
           locations on a monitor, a majority must agree before it is down, so one bad network path doesn't
@@ -272,26 +310,46 @@ function Probes({ ctx }: { ctx: Ctx }) {
             <tbody>
               {data.map((p) => {
                 const live = p.lastSeenAt && Date.now() - Date.parse(p.lastSeenAt) < 120_000;
+                const menu = (): Items => [
+                  {
+                    label: "Copy its location",
+                    icon: "copy",
+                    onSelect: () => void copy(p.location, "Location copied"),
+                  },
+                  "-",
+                  {
+                    label: "Delete",
+                    icon: "delete",
+                    danger: true,
+                    onSelect: confirmDelete(
+                      p.name,
+                      `/api/probes/${p.id}`,
+                      undefined,
+                      "Monitors stop checking from it.",
+                    ),
+                  },
+                ];
                 return (
-                  <tr key={p.id}>
-                    <td>
-                      <Dot status={live ? "up" : p.lastSeenAt ? "down" : "pending"} />{" "}
+                  <tr key={p.id} {...menuFor(menu, p.name)}>
+                    <td className="fill">
+                      <Dot
+                        status={live ? "up" : p.lastSeenAt ? "down" : "pending"}
+                        title={
+                          live
+                            ? "Connected"
+                            : p.lastSeenAt
+                              ? "Not heard from for two minutes"
+                              : "Never connected"
+                        }
+                      />{" "}
                       <strong>{p.name}</strong>
                       <div className="small faint">
                         {p.location} · {p.lastSeenAt ? `seen ${ago(p.lastSeenAt)}` : "never connected"}
                         {p.version ? ` · ${p.version}` : ""}
                       </div>
                     </td>
-                    <td className="num">
-                      <button
-                        className="btn small danger"
-                        onClick={() =>
-                          confirm(`Delete ${p.name}?`) &&
-                          void act(() => api.del(`/api/probes/${p.id}`), "Deleted").then(reload)
-                        }
-                      >
-                        Delete
-                      </button>
+                    <td className="act-cell">
+                      <More items={menu} title={p.name} />
                     </td>
                   </tr>
                 );
@@ -364,7 +422,7 @@ function Deliveries() {
   const { data, error } = useData(() => api.quiet<Delivery[]>("/api/deliveries?limit=100"), [], 15_000);
   if (!data) return <Loading error={error} />;
   return (
-    <div className="card" style={{ padding: 0 }}>
+    <div className="card flush">
       <p className="muted small" style={{ padding: "14px 16px 0" }}>
         Every alert, page and status update sent, and whether it got there.
       </p>
@@ -381,8 +439,32 @@ function Deliveries() {
             </thead>
             <tbody>
               {data.map((d) => (
-                <tr key={d.id}>
-                  <td className="nowrap faint small">{ago(d.at)}</td>
+                <tr
+                  key={d.id}
+                  {...menuFor(
+                    () => [
+                      d.incidentId && {
+                        label: "Open the incident",
+                        icon: "incidents",
+                        to: `/incidents/${d.incidentId}`,
+                      },
+                      {
+                        label: "Copy the recipient",
+                        icon: "copy",
+                        onSelect: () => void copy(d.to, "Copied"),
+                      },
+                      !d.ok && {
+                        label: "Copy the error",
+                        icon: "copy",
+                        onSelect: () => void copy(d.error ?? "", "Error copied"),
+                      },
+                    ],
+                    `${d.channel} · ${ago(d.at)}`,
+                  )}
+                >
+                  <td className="nowrap faint small" data-tip={new Date(d.at).toLocaleString()}>
+                    {ago(d.at)}
+                  </td>
                   <td className="small">
                     <strong>{d.channel}</strong>
                     <div className="faint ellipsis" style={{ maxWidth: 220 }}>
@@ -396,9 +478,16 @@ function Deliveries() {
                     {d.ok ? (
                       <span className="pill up">Sent</span>
                     ) : (
-                      <span className="pill down" title={d.error ?? ""}>
-                        Failed: {d.error}
-                      </span>
+                      <>
+                        <span className="pill down">Failed</span>
+                        <div
+                          className="faint ellipsis"
+                          style={{ maxWidth: 240 }}
+                          data-tip={d.error ?? undefined}
+                        >
+                          {d.error}
+                        </div>
+                      </>
                     )}
                   </td>
                 </tr>

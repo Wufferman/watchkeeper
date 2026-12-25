@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { Channel, Policy, Schedule, Shift, TargetRef, User } from "@watchkeeper/core";
 import type { Ctx } from "../App.js";
 import { api } from "../api.js";
+import { confirmDelete } from "../actions.js";
+import { copy, menuFor, More, type Items } from "../menu.js";
 import {
   act,
   Avatar,
@@ -10,6 +12,7 @@ import {
   Empty,
   Field,
   fromLocalInput,
+  Icon,
   Loading,
   Modal,
   toLocalInput,
@@ -42,9 +45,11 @@ export function OnCall({ ctx }: { ctx: Ctx }) {
           {ctx.can("admin") && (
             <>
               <button className="btn" onClick={() => setEditPolicy("new")}>
+                <Icon name="plus" />
                 New escalation policy
               </button>
               <button className="btn primary" onClick={() => setEditSchedule("new")}>
+                <Icon name="plus" />
                 New schedule
               </button>
             </>
@@ -77,33 +82,60 @@ export function OnCall({ ctx }: { ctx: Ctx }) {
       <p className="muted small" style={{ marginTop: -6 }}>
         Who is told when an incident opens, and who next if nobody acknowledges.
       </p>
-      {data.policies.map((p) => (
-        <div className="card" key={p.id}>
-          <div className="toolbar">
-            <strong>{p.name}</strong>
-            {ctx.can("admin") && (
-              <button className="btn small" style={{ marginLeft: "auto" }} onClick={() => setEditPolicy(p)}>
-                Edit
-              </button>
+      {data.policies.map((p) => {
+        const menu = (): Items => [
+          ctx.can("admin") && { label: "Edit", icon: "edit", onSelect: () => setEditPolicy(p) },
+          {
+            label: "Copy the steps",
+            icon: "copy",
+            onSelect: () =>
+              void copy(
+                `${p.name}\n${p.steps.map((st, i) => `${i + 1}. ${i ? `after ${st.afterMinutes} min: ` : ""}${st.targets.map((t) => targetName(t, data)).join(", ")}`).join("\n")}`,
+                "Steps copied",
+              ),
+          },
+          "-",
+          ctx.can("admin") && {
+            label: "Delete",
+            icon: "delete",
+            danger: true,
+            onSelect: confirmDelete(p.name, `/api/policies/${p.id}`),
+          },
+        ];
+        return (
+          <div className="card" key={p.id} {...menuFor(menu, p.name)}>
+            <div className="card-head">
+              <strong>{p.name}</strong>
+              <span style={{ display: "flex", gap: 4 }}>
+                {ctx.can("admin") && (
+                  <button className="btn small" onClick={() => setEditPolicy(p)}>
+                    <Icon name="edit" />
+                    Edit
+                  </button>
+                )}
+                <More items={menu} title={p.name} />
+              </span>
+            </div>
+            <ol style={{ margin: 0, paddingLeft: 20 }}>
+              {p.steps.map((st, i) => (
+                <li key={i} style={{ marginBottom: 4 }}>
+                  {i > 0 && (
+                    <span className="faint">
+                      After {st.afterMinutes} minutes without an acknowledgement:{" "}
+                    </span>
+                  )}
+                  {st.targets.map((t) => targetName(t, data)).join(", ")}
+                </li>
+              ))}
+            </ol>
+            {p.repeat > 0 && (
+              <div className="small faint">
+                Then again from the top, {p.repeat} more time{p.repeat === 1 ? "" : "s"}.
+              </div>
             )}
           </div>
-          <ol style={{ margin: 0, paddingLeft: 20 }}>
-            {p.steps.map((st, i) => (
-              <li key={i} style={{ marginBottom: 4 }}>
-                {i > 0 && (
-                  <span className="faint">After {st.afterMinutes} minutes without an acknowledgement: </span>
-                )}
-                {st.targets.map((t) => targetName(t, data)).join(", ")}
-              </li>
-            ))}
-          </ol>
-          {p.repeat > 0 && (
-            <div className="small faint">
-              Then again from the top, {p.repeat} more time{p.repeat === 1 ? "" : "s"}.
-            </div>
-          )}
-        </div>
-      ))}
+        );
+      })}
       {!data.policies.length && <p className="muted">None yet: incidents tell nobody until there is one.</p>}
 
       {editSchedule && (
@@ -148,7 +180,7 @@ function ScheduleCard({
   onChange: () => void;
 }) {
   const [shifts, setShifts] = useState<{ now: string | null; shifts: Shift[] } | null>(null);
-  const [taking, setTaking] = useState(false);
+  const [taking, setTaking] = useState<{ from?: string; to?: string } | null>(null);
   const from = new Date();
   from.setHours(0, 0, 0, 0);
   const span = DAYS * 86_400_000;
@@ -162,11 +194,30 @@ function ScheduleCard({
   const now = shifts?.now ? people.get(shifts.now) : null;
   const pos = (iso: string) => Math.max(0, Math.min(100, ((Date.parse(iso) - from.getTime()) / span) * 100));
   const nowPos = ((Date.now() - from.getTime()) / span) * 100;
+  const menu = (): Items => [
+    ctx.can("responder") && { label: "Take a shift", icon: "shift", onSelect: () => setTaking({}) },
+    ctx.can("admin") && { label: "Edit the schedule", icon: "edit", onSelect: onEdit },
+    "-",
+    {
+      label: "Copy who is on call",
+      icon: "copy",
+      onSelect: () => void copy(`${s.name}: ${now?.name ?? "nobody"} is on call`),
+    },
+    "-",
+    ctx.can("admin") && {
+      label: "Delete",
+      icon: "delete",
+      danger: true,
+      onSelect: confirmDelete(s.name, `/api/schedules/${s.id}`),
+    },
+  ];
 
   return (
-    <div className="card">
+    <div className="card" {...menuFor(menu, s.name)}>
       <div className="toolbar">
-        <h2 style={{ margin: 0 }}>{s.name}</h2>
+        <h2 className="title" style={{ margin: 0 }}>
+          {s.name}
+        </h2>
         <span className="faint small">
           {s.shiftHours % 168 === 0
             ? `${s.shiftHours / 168} week`
@@ -177,15 +228,22 @@ function ScheduleCard({
         </span>
         <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
           {ctx.can("responder") && (
-            <button className="btn small" onClick={() => setTaking(true)}>
+            <button
+              className="btn small"
+              onClick={() => setTaking({})}
+              data-tip="Cover for someone: an override"
+            >
+              <Icon name="shift" />
               Take a shift
             </button>
           )}
           {ctx.can("admin") && (
             <button className="btn small" onClick={onEdit}>
+              <Icon name="edit" />
               Edit
             </button>
           )}
+          <More items={menu} title={s.name} />
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
@@ -207,7 +265,25 @@ function ScheduleCard({
                 width: `${pos(sh.to) - pos(sh.from)}%`,
                 background: colorOf(sh.userId),
               }}
-              title={`${u?.name ?? "?"}: ${new Date(sh.from).toLocaleString()} – ${new Date(sh.to).toLocaleString()}${sh.override ? " (override)" : ""}`}
+              data-tip={`${u?.name ?? "?"}${sh.override ? " (override)" : ""}\n${new Date(sh.from).toLocaleString()} –\n${new Date(sh.to).toLocaleString()}`}
+              {...menuFor(
+                () => [
+                  ctx.can("responder") && {
+                    label: "Take over this shift",
+                    icon: "shift",
+                    onSelect: () => setTaking({ from: sh.from, to: sh.to }),
+                  },
+                  {
+                    label: "Copy the shift",
+                    icon: "copy",
+                    onSelect: () =>
+                      void copy(
+                        `${s.name}: ${u?.name ?? "?"}, ${new Date(sh.from).toLocaleString()} – ${new Date(sh.to).toLocaleString()}`,
+                      ),
+                  },
+                ],
+                `${u?.name ?? "?"} · ${day(sh.from)}`,
+              )}
             >
               {u?.name}
             </span>
@@ -222,7 +298,7 @@ function ScheduleCard({
             width: 2,
             background: "var(--text)",
           }}
-          title="Now"
+          data-tip="Now"
         />
       </div>
       <div className="bars-legend">
@@ -264,7 +340,8 @@ function ScheduleCard({
           s={s}
           ctx={ctx}
           people={[...people.values()]}
-          onClose={() => setTaking(false)}
+          initial={taking}
+          onClose={() => setTaking(null)}
           onSaved={onChange}
         />
       )}
@@ -276,20 +353,24 @@ function OverrideForm({
   s,
   ctx,
   people,
+  initial,
   onClose,
   onSaved,
 }: {
   s: Schedule;
   ctx: Ctx;
   people: User[];
+  initial: { from?: string; to?: string };
   onClose: () => void;
   onSaved: () => void;
 }) {
   const start = new Date();
   start.setMinutes(0, 0, 0);
   const [userId, setUserId] = useState(ctx.me.id);
-  const [from, setFrom] = useState(toLocalInput(start.toISOString()));
-  const [to, setTo] = useState(toLocalInput(new Date(start.getTime() + 24 * 3_600_000).toISOString()));
+  const [from, setFrom] = useState(toLocalInput(initial.from ?? start.toISOString()));
+  const [to, setTo] = useState(
+    toLocalInput(initial.to ?? new Date(start.getTime() + 24 * 3_600_000).toISOString()),
+  );
   const sub = useSubmit();
   return (
     <Modal title={`Take a shift: ${s.name}`} onClose={onClose}>

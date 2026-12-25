@@ -1,24 +1,45 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MONITOR_TYPE_LABELS } from "@watchkeeper/core/constants";
 import type { MonitorStatus } from "@watchkeeper/core";
 import type { Ctx } from "../App.js";
 import { api } from "../api.js";
-import { Link, navigate } from "../router.js";
+import { incidentMenu, incidentRun, monitorActs, monitorMenu } from "../actions.js";
+import { menuFor, More } from "../menu.js";
+import { Link, navigate, useQuery } from "../router.js";
 import type { IncidentSummary, Overview } from "../types.js";
-import { act, ago, Avatar, Dot, duration, Empty, Loading, pct, Spark, StatusPill, useData } from "../ui.js";
+import {
+  ago,
+  Avatar,
+  Dot,
+  duration,
+  Empty,
+  Icon,
+  Loading,
+  pct,
+  Spark,
+  STATUS_LABELS,
+  StatusPill,
+  useData,
+} from "../ui.js";
 
-const FILTERS: [string, (s: MonitorStatus) => boolean][] = [
-  ["All", () => true],
-  ["Down", (s) => s === "down"],
-  ["Degraded", (s) => s === "degraded"],
-  ["Up", (s) => s === "up"],
-  ["Paused or in maintenance", (s) => s === "paused" || s === "maintenance"],
+const FILTERS: [string, (s: MonitorStatus) => boolean, string][] = [
+  ["All", () => true, ""],
+  ["Down", (s) => s === "down", "down"],
+  ["Degraded", (s) => s === "degraded", "degraded"],
+  ["Up", (s) => s === "up", "up"],
+  ["Paused or in maintenance", (s) => s === "paused" || s === "maintenance", "paused"],
 ];
 
 export function OverviewPage({ ctx }: { ctx: Ctx }) {
-  const { data, error, reload } = useData(() => api.quiet<Overview>("/api/overview"), [], 10_000);
+  const { data, error } = useData(() => api.quiet<Overview>("/api/overview"), [], 10_000);
   const [q, setQ] = useState("");
+  // The watch bar's counts link here with ?status=down and so on.
+  const wanted = useQuery("status");
   const [filter, setFilter] = useState(0);
+  useEffect(() => {
+    const i = FILTERS.findIndex((f) => f[2] === wanted);
+    setFilter(i < 0 ? 0 : i);
+  }, [wanted]);
 
   const rows = useMemo(() => {
     if (!data) return [];
@@ -46,11 +67,13 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
         <div className="actions">
           {ctx.can("responder") && (
             <Link to="/incidents?new=1" className="btn">
+              <Icon name="incidents" />
               Open an incident
             </Link>
           )}
           {ctx.can("admin") && (
             <Link to="/monitors/new" className="btn primary">
+              <Icon name="plus" />
               Add a monitor
             </Link>
           )}
@@ -85,7 +108,7 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
           <button
             key={label}
             className={`stat ${n ? cls : ""}`}
-            style={{ textAlign: "left", cursor: "pointer", font: "inherit" }}
+            data-tip={filter === f ? "Show all monitors" : `Show only: ${label.toLowerCase()}`}
             onClick={() => setFilter(filter === f ? 0 : f)}
             aria-pressed={filter === f}
           >
@@ -96,7 +119,7 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
       </div>
 
       <div className="grid side">
-        <div className="card" style={{ padding: 0 }}>
+        <div className="card flush">
           <div className="toolbar" style={{ padding: "12px 14px 0" }}>
             <input
               type="search"
@@ -132,6 +155,9 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
                     <th className="num">24 h</th>
                     <th className="num hide-sm">30 days</th>
                     <th className="num hide-sm">Response</th>
+                    <th>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -139,18 +165,24 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
                     const head =
                       m.group !== lastGroup ? (
                         <tr className="group-row" key={`g-${m.group}`}>
-                          <td colSpan={5}>{m.group ?? "Ungrouped"}</td>
+                          <td colSpan={6}>{m.group ?? "Ungrouped"}</td>
                         </tr>
                       ) : null;
                     lastGroup = m.group;
                     return [
                       head,
-                      <tr key={m.id} className="click" onClick={() => navigate(`/monitors/${m.id}`)}>
+                      <tr
+                        key={m.id}
+                        className="click"
+                        data-s={m.state.status}
+                        onClick={() => navigate(`/monitors/${m.id}`)}
+                        {...menuFor(() => monitorMenu(m, ctx), m.name)}
+                      >
                         <td className="fill" style={{ maxWidth: 320 }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                             <Dot
                               status={m.state.status}
-                              title={`${m.state.status} for ${duration(Date.now() - Date.parse(m.state.since))}`}
+                              title={`${STATUS_LABELS[m.state.status]} for ${duration(Date.now() - Date.parse(m.state.since))}`}
                             />
                             <div style={{ minWidth: 0 }}>
                               <Link to={`/monitors/${m.id}`}>
@@ -183,12 +215,15 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
                             ? `${m.state.latencyMs} ms`
                             : "–"}
                         </td>
+                        <td className="act-cell">
+                          <QuickActions m={m} ctx={ctx} />
+                        </td>
                       </tr>,
                     ];
                   })}
                   {!rows.length && (
                     <tr>
-                      <td colSpan={5} className="empty">
+                      <td colSpan={6} className="empty">
                         No monitor matches.
                       </td>
                     </tr>
@@ -201,37 +236,54 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
 
         <div className="stack">
           <div className="card">
-            <h2>Open incidents</h2>
+            <div className="card-head">
+              <h2>Open incidents</h2>
+              <Link to="/incidents" className="small">
+                All
+              </Link>
+            </div>
             {active.length ? (
-              active.map((i) => <IncidentCard key={i.id} i={i} ctx={ctx} onChange={reload} />)
+              <div className="lines">
+                {active.map((i) => (
+                  <IncidentCard key={i.id} i={i} ctx={ctx} />
+                ))}
+              </div>
             ) : (
-              <p className="muted">None. </p>
+              <p className="muted" style={{ margin: 0 }}>
+                None: all quiet.
+              </p>
             )}
-            <Link to="/incidents" className="small">
-              All incidents
-            </Link>
           </div>
           <div className="card">
-            <h2>On call now</h2>
+            <div className="card-head">
+              <h2>On call now</h2>
+              <Link to="/oncall" className="small">
+                Schedules
+              </Link>
+            </div>
             {data.onCall.length ? (
-              data.onCall.map((o) => (
-                <div
-                  key={o.scheduleId}
-                  style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 8 }}
-                >
-                  {o.user ? (
-                    <Avatar id={o.user.id} name={o.user.name} />
-                  ) : (
-                    <span className="avatar" style={{ background: "var(--idle)" }}>
-                      ?
-                    </span>
-                  )}
-                  <div>
-                    <strong>{o.user?.name ?? "Nobody"}</strong>
-                    <div className="faint small">{o.schedule}</div>
+              <div className="lines">
+                {data.onCall.map((o) => (
+                  <div
+                    key={o.scheduleId}
+                    className="click"
+                    onClick={() => navigate("/oncall")}
+                    style={{ cursor: "pointer" }}
+                  >
+                    {o.user ? (
+                      <Avatar id={o.user.id} name={o.user.name} />
+                    ) : (
+                      <span className="avatar" style={{ background: "var(--idle)" }}>
+                        ?
+                      </span>
+                    )}
+                    <div className="grow">
+                      <strong>{o.user?.name ?? "Nobody"}</strong>
+                      <div className="faint small">{o.schedule}</div>
+                    </div>
                   </div>
-                </div>
-              ))
+                ))}
+              </div>
             ) : (
               <p className="muted">
                 No schedules yet. <Link to="/oncall">Set up on-call</Link>
@@ -240,17 +292,28 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
           </div>
           {data.maintenance.length > 0 && (
             <div className="card">
-              <h2>Maintenance</h2>
-              {data.maintenance.slice(0, 3).map((w) => (
-                <div key={w.id} style={{ marginBottom: 8 }}>
-                  <strong>{w.title}</strong>
-                  <div className="faint small">
-                    {Date.parse(w.startsAt) <= Date.now()
-                      ? `Now, until ${new Date(w.endsAt).toLocaleString()}`
-                      : `Starts ${ago(w.startsAt)}`}
+              <div className="card-head">
+                <h2>Maintenance</h2>
+                <Link to="/maintenance" className="small">
+                  All
+                </Link>
+              </div>
+              <div className="lines">
+                {data.maintenance.slice(0, 3).map((w) => (
+                  <div
+                    key={w.id}
+                    style={{ display: "block", cursor: "pointer" }}
+                    onClick={() => navigate("/maintenance")}
+                  >
+                    <strong>{w.title}</strong>
+                    <div className="faint small">
+                      {Date.parse(w.startsAt) <= Date.now()
+                        ? `Now, until ${new Date(w.endsAt).toLocaleString()}`
+                        : `Starts ${ago(w.startsAt)}`}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -259,35 +322,78 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
   );
 }
 
-export function IncidentCard({ i, ctx, onChange }: { i: IncidentSummary; ctx: Ctx; onChange: () => void }) {
+/** Check now, pause and edit, on the row itself; everything else is in its menu. */
+function QuickActions({ m, ctx }: { m: Overview["monitors"][number]; ctx: Ctx }) {
+  const a = monitorActs(m, ctx);
+  const stop = (fn: () => unknown) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    void fn();
+  };
+  return (
+    <span className="acts">
+      {a.canCheck && (
+        <button className="q" aria-label={`Check ${m.name} now`} data-tip="Check now" onClick={stop(a.check)}>
+          <Icon name="refresh" />
+        </button>
+      )}
+      {a.canPause && (
+        <button
+          className="q"
+          aria-label={`${m.paused ? "Resume" : "Pause"} ${m.name}`}
+          data-tip={m.paused ? "Resume checks" : "Pause checks"}
+          onClick={stop(a.pause)}
+        >
+          <Icon name={m.paused ? "play" : "pause"} />
+        </button>
+      )}
+      {a.canEdit && (
+        <button
+          className="q"
+          aria-label={`Edit ${m.name}`}
+          data-tip="Edit"
+          onClick={stop(() => navigate(`/monitors/${m.id}/edit`))}
+        >
+          <Icon name="edit" />
+        </button>
+      )}
+      <More items={() => monitorMenu(m, ctx)} title={m.name} />
+    </span>
+  );
+}
+
+export function IncidentCard({ i, ctx }: { i: IncidentSummary; ctx: Ctx }) {
   return (
     <div
-      style={{
-        borderLeft: `3px solid var(--${i.status === "open" ? "down" : "degraded"})`,
-        paddingLeft: 10,
-        marginBottom: 12,
-      }}
+      className={`inc-line ${i.status}`}
+      style={{ cursor: "pointer" }}
+      onClick={() => navigate(`/incidents/${i.id}`)}
+      {...menuFor(() => incidentMenu(i, ctx), `#${i.number} ${i.title}`)}
     >
-      <Link to={`/incidents/${i.id}`}>
-        <strong>
-          #{i.number} {i.title}
-        </strong>
-      </Link>
-      <div className="small faint">
-        <StatusPill status={i.status} /> opened {ago(i.openedAt)}
-        {i.acknowledgedBy ? ` · ${i.acknowledgedBy} is on it` : ""}
+      <div className="grow">
+        <Link to={`/incidents/${i.id}`}>
+          <strong>
+            #{i.number} {i.title}
+          </strong>
+        </Link>
+        <div className="small faint">
+          <StatusPill status={i.status} /> {ago(i.openedAt)}
+          {i.acknowledgedBy ? ` · ${i.acknowledgedBy} is on it` : ""}
+        </div>
       </div>
       {i.status === "open" && ctx.can("responder") && (
         <button
           className="btn small"
-          style={{ marginTop: 6 }}
-          onClick={() =>
-            void act(() => api.post(`/api/incidents/${i.id}/acknowledge`), "Acknowledged").then(onChange)
-          }
+          data-tip="Stops the escalation: you are on it"
+          onClick={(e) => {
+            e.stopPropagation();
+            void incidentRun(i, "acknowledge");
+          }}
         >
-          Acknowledge
+          <Icon name="ack" />
+          Ack
         </button>
       )}
+      <More items={() => incidentMenu(i, ctx)} title={`#${i.number} ${i.title}`} />
     </div>
   );
 }

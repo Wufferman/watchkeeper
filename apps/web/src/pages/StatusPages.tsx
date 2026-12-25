@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import type { StatusPage, Subscriber } from "@watchkeeper/core";
 import type { Ctx } from "../App.js";
 import { api, isDemo } from "../api.js";
+import { confirmDelete } from "../actions.js";
+import { copy, menuFor, More, type Items } from "../menu.js";
 import { Link, navigate } from "../router.js";
 import type { MonitorRow } from "../types.js";
-import { act, Dot, Empty, Field, Loading, toast, useData, useSubmit } from "../ui.js";
+import { act, Dot, Empty, Field, Icon, Loading, toast, useData, useSubmit } from "../ui.js";
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 export const publicUrl = (slug: string) => `${window.location.origin}${base}/status/${slug}`;
@@ -19,6 +21,7 @@ export function StatusPages({ ctx }: { ctx: Ctx }) {
         <div className="actions">
           {ctx.can("admin") && (
             <Link to="/pages/new" className="btn primary">
+              <Icon name="plus" />
               New status page
             </Link>
           )}
@@ -35,28 +38,72 @@ export function StatusPages({ ctx }: { ctx: Ctx }) {
         </div>
       ) : (
         <div className="grid two">
-          {data.map((p) => (
-            <div className="card" key={p.id} style={{ borderTop: `4px solid ${p.brand.color}` }}>
-              <div className="toolbar">
-                <h2 style={{ margin: 0 }}>{p.title}</h2>
-                <span className="pill">{p.public ? "Public" : "Signed-in only"}</span>
-              </div>
-              <p className="muted small">
-                {p.components.length} component{p.components.length === 1 ? "" : "s"}
-                {p.domain ? ` · also at ${p.domain}` : ""}
-              </p>
-              <div style={{ display: "flex", gap: 8 }}>
-                <Link to={`/status/${p.slug}`} className="btn small">
-                  Open
-                </Link>
-                {ctx.can("admin") && (
-                  <Link to={`/pages/${p.id}`} className="btn small">
-                    Edit
+          {data.map((p) => {
+            const menu = (): Items => [
+              { label: "Open the public page", icon: "external", href: publicUrl(p.slug) },
+              ctx.can("admin") && { label: "Edit", icon: "edit", to: `/pages/${p.id}` },
+              "-",
+              {
+                label: "Copy the public link",
+                icon: "link",
+                onSelect: () => void copy(publicUrl(p.slug), "Link copied"),
+              },
+              p.domain && {
+                label: `Copy https://${p.domain}`,
+                icon: "link",
+                onSelect: () => void copy(`https://${p.domain}`, "Link copied"),
+              },
+              "-",
+              ctx.can("admin") && {
+                label: "Delete",
+                icon: "delete",
+                danger: true,
+                onSelect: confirmDelete(p.title, `/api/pages/${p.id}`, undefined, "Its subscribers go too."),
+              },
+            ];
+            return (
+              <div
+                className="card hover-host"
+                key={p.id}
+                style={{ borderTop: `3px solid ${p.brand.color}` }}
+                {...menuFor(menu, p.title)}
+              >
+                <div className="card-head">
+                  <h2 className="title">{p.title}</h2>
+                  <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <span className={`pill ${p.public ? "up" : ""}`}>
+                      {p.public ? "Public" : "Signed-in only"}
+                    </span>
+                    <More items={menu} title={p.title} />
+                  </span>
+                </div>
+                <p className="muted small">
+                  {p.components.length} component{p.components.length === 1 ? "" : "s"}
+                  {p.domain ? ` · also at ${p.domain}` : ""} · <span className="mono">/status/{p.slug}</span>
+                </p>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <Link to={`/status/${p.slug}`} className="btn small">
+                    <Icon name="external" />
+                    Open
                   </Link>
-                )}
+                  {ctx.can("admin") && (
+                    <Link to={`/pages/${p.id}`} className="btn small">
+                      <Icon name="edit" />
+                      Edit
+                    </Link>
+                  )}
+                  <button
+                    className="btn small"
+                    onClick={() => void copy(publicUrl(p.slug), "Link copied")}
+                    data-tip="Copy the public link"
+                  >
+                    <Icon name="link" />
+                    Copy link
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </>
@@ -81,6 +128,8 @@ export function PageEditor({ ctx, id }: { ctx: Ctx; id?: string }) {
   );
   const [monitors, setMonitors] = useState<MonitorRow[]>([]);
   const [subs, setSubs] = useState<Omit<Subscriber, "token">[]>([]);
+  const [dragging, setDragging] = useState<number | null>(null);
+  const [over, setOver] = useState<number | null>(null);
   const s = useSubmit();
   useEffect(() => {
     void api.get<MonitorRow[]>("/api/monitors").then(setMonitors);
@@ -95,9 +144,11 @@ export function PageEditor({ ctx, id }: { ctx: Ctx; id?: string }) {
   const set = (v: Partial<typeof p>) => setP({ ...p, ...v });
   const setComp = (i: number, v: Partial<Comp>) =>
     set({ components: p.components.map((c, j) => (j === i ? { ...c, ...v } : c)) });
-  const move = (i: number, d: number) => {
+  const move = (i: number, d: number) => moveTo(i, i + d);
+  const moveTo = (from: number, to: number) => {
     const c = [...p.components];
-    [c[i], c[i + d]] = [c[i + d]!, c[i]!];
+    const [it] = c.splice(from, 1);
+    c.splice(to, 0, it!);
     set({ components: c });
   };
   const unused = monitors.filter((m) => !p.components.some((c) => c.monitorId === m.id));
@@ -130,7 +181,14 @@ export function PageEditor({ ctx, id }: { ctx: Ctx; id?: string }) {
         <h1>{id ? p.title : "New status page"}</h1>
         <div className="actions">
           {id && (
-            <a href={publicUrl(p.slug)} target="_blank" rel="noreferrer" className="btn">
+            <a
+              href={publicUrl(p.slug)}
+              target="_blank"
+              rel="noreferrer"
+              className="btn"
+              data-tip="Opens in a new tab"
+            >
+              <Icon name="external" />
               View
             </a>
           )}
@@ -180,6 +238,7 @@ export function PageEditor({ ctx, id }: { ctx: Ctx; id?: string }) {
               <h2 style={{ margin: 0 }}>Components</h2>
               {unused.length > 0 && (
                 <button type="button" className="btn small" style={{ marginLeft: "auto" }} onClick={addAll}>
+                  <Icon name="plus" />
                   Add all monitors
                 </button>
               )}
@@ -189,9 +248,48 @@ export function PageEditor({ ctx, id }: { ctx: Ctx; id?: string }) {
             </p>
             {p.components.map((c, i) => {
               const m = monitors.find((x) => x.id === c.monitorId);
+              const last = p.components.length - 1;
+              const remove = () => set({ components: p.components.filter((_, j) => j !== i) });
+              const menu = (): Items => [
+                i > 0 && { label: "Move to the top", icon: "top", onSelect: () => moveTo(i, 0) },
+                i > 0 && { label: "Move up", icon: "up", onSelect: () => move(i, -1) },
+                i < last && { label: "Move down", icon: "down", onSelect: () => move(i, 1) },
+                i < last && { label: "Move to the bottom", icon: "bottom", onSelect: () => moveTo(i, last) },
+                "-",
+                m && { label: "Open the monitor", icon: "open", to: `/monitors/${m.id}` },
+                "-",
+                { label: "Remove from the page", icon: "close", danger: true, onSelect: remove },
+              ];
               return (
-                <div key={c.monitorId} className="row" style={{ alignItems: "center", marginBottom: 6 }}>
-                  <span className="auto" style={{ width: 180 }}>
+                <div
+                  key={c.monitorId}
+                  className={`row comp-row${dragging === i ? " dragging" : ""}${over === i && dragging !== i ? " over" : ""}`}
+                  style={{ alignItems: "center", marginBottom: 6 }}
+                  draggable
+                  onDragStart={(e) => {
+                    setDragging(i);
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setOver(i);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragging !== null) moveTo(dragging, i);
+                    setDragging(null);
+                    setOver(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragging(null);
+                    setOver(null);
+                  }}
+                  {...menuFor(menu, m?.name ?? "Component")}
+                >
+                  <span className="auto drag" data-tip="Drag to reorder" aria-hidden="true">
+                    <Icon name="drag" />
+                  </span>
+                  <span className="auto ellipsis" style={{ width: 170 }}>
                     <Dot status={m?.state.status ?? "pending"} /> {m?.name ?? "(deleted)"}
                   </span>
                   <input
@@ -206,32 +304,35 @@ export function PageEditor({ ctx, id }: { ctx: Ctx; id?: string }) {
                     placeholder="Group"
                     aria-label="Group"
                   />
-                  <span className="auto" style={{ display: "flex", gap: 4 }}>
+                  <span className="auto acts">
                     <button
                       type="button"
-                      className="btn small"
+                      className="q"
                       disabled={i === 0}
                       onClick={() => move(i, -1)}
                       aria-label="Move up"
+                      data-tip="Move up"
                     >
-                      ↑
+                      <Icon name="up" />
                     </button>
                     <button
                       type="button"
-                      className="btn small"
-                      disabled={i === p.components.length - 1}
+                      className="q"
+                      disabled={i === last}
                       onClick={() => move(i, 1)}
                       aria-label="Move down"
+                      data-tip="Move down"
                     >
-                      ↓
+                      <Icon name="down" />
                     </button>
                     <button
                       type="button"
-                      className="btn small danger"
-                      onClick={() => set({ components: p.components.filter((_, j) => j !== i) })}
+                      className="q"
+                      onClick={remove}
                       aria-label="Remove"
+                      data-tip="Remove from the page"
                     >
-                      ✕
+                      <Icon name="close" />
                     </button>
                   </span>
                 </div>
