@@ -4,31 +4,25 @@
  * entities are the parsed inputs plus ids and times.
  */
 import { z } from "zod";
+import {
+  CHANNEL_TYPES,
+  DNS_RECORD_TYPES,
+  MONITOR_TYPES,
+  ROLES,
+  SEVERITIES,
+  type ChannelType,
+  type MonitorStatus,
+  type PublicStatus,
+  type Severity,
+  type IncidentStatus,
+} from "./constants.js";
 
-export const ROLES = ["admin", "responder", "viewer"] as const;
-export type Role = (typeof ROLES)[number];
-export const ROLE_LABELS: Record<Role, string> = {
-  admin: "Administrator",
-  responder: "Responder",
-  viewer: "Viewer",
-};
+export * from "./constants.js";
 
 const id = z.string().min(1).max(64);
 const name = z.string().trim().min(1, "is required").max(120);
 
 // ── Monitors ────────────────────────────────────────────────────────────────────────────────────────────────
-
-export const MONITOR_TYPES = ["http", "tcp", "dns", "ping", "heartbeat"] as const;
-export type MonitorType = (typeof MONITOR_TYPES)[number];
-export const MONITOR_TYPE_LABELS: Record<MonitorType, string> = {
-  http: "HTTP(S)",
-  tcp: "TCP port",
-  dns: "DNS record",
-  ping: "Ping",
-  heartbeat: "Heartbeat (push)",
-};
-
-export const DNS_RECORD_TYPES = ["A", "AAAA", "CNAME", "MX", "TXT", "NS"] as const;
 
 export const httpOptions = z.object({
   method: z.enum(["GET", "HEAD", "POST"]).default("GET"),
@@ -112,9 +106,6 @@ export interface Monitor extends z.infer<typeof monitorInput> {
   updatedAt: string;
 }
 
-export const MONITOR_STATUSES = ["up", "degraded", "down", "pending", "paused", "maintenance"] as const;
-export type MonitorStatus = (typeof MONITOR_STATUSES)[number];
-
 /** One location's view of a monitor. */
 export interface LocationState {
   ok: boolean;
@@ -191,18 +182,6 @@ export interface User extends z.infer<typeof userInput> {
   passwordHash?: string | null;
   createdAt: string;
 }
-
-export const CHANNEL_TYPES = ["email", "webhook", "slack", "teams", "discord", "ntfy", "atrium"] as const;
-export type ChannelType = (typeof CHANNEL_TYPES)[number];
-export const CHANNEL_TYPE_LABELS: Record<ChannelType, string> = {
-  email: "Email",
-  webhook: "Webhook",
-  slack: "Slack",
-  teams: "Microsoft Teams",
-  discord: "Discord",
-  ntfy: "ntfy (phone push)",
-  atrium: "Atrium notifications",
-};
 
 export const channelInput = z
   .object({
@@ -283,14 +262,6 @@ export interface Policy extends z.infer<typeof policyInput> {
 }
 
 // ── Incidents, maintenance, status pages ────────────────────────────────────────────────────────────────────
-
-export const SEVERITIES = ["critical", "major", "minor"] as const;
-export type Severity = (typeof SEVERITIES)[number];
-export const INCIDENT_STATUSES = ["open", "acknowledged", "resolved"] as const;
-export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
-/** What a status page shows for an incident. */
-export const PUBLIC_STATUSES = ["investigating", "identified", "monitoring", "resolved"] as const;
-export type PublicStatus = (typeof PUBLIC_STATUSES)[number];
 
 export interface TimelineEntry {
   at: string;

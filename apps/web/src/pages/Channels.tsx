@@ -1,14 +1,6 @@
 import { useState } from "react";
-import {
-  CHANNEL_TYPE_LABELS,
-  CHANNEL_TYPES,
-  ROLE_LABELS,
-  ROLES,
-  type Channel,
-  type ChannelType,
-  type Role,
-  type User,
-} from "@watchkeeper/core";
+import { CHANNEL_TYPE_LABELS, CHANNEL_TYPES, ROLE_LABELS, ROLES } from "@watchkeeper/core/constants";
+import type { Channel, ChannelType, Role, User } from "@watchkeeper/core";
 import type { Ctx } from "../App.js";
 import { api } from "../api.js";
 import { act, Avatar, Empty, Field, Loading, Modal, useData, useSubmit } from "../ui.js";

@@ -7,7 +7,7 @@ export function DemoBanner() {
   return (
     <div className="demo-banner">
       <strong>Demo</strong>
-      <span>
+      <span className="hide-sm">
         The real Watchkeeper engine, running in your browser with simulated checks. Changes stay in this tab.
       </span>
       <button

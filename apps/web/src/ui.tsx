@@ -328,10 +328,12 @@ export function ToastHost() {
   );
 }
 
-export function ProgressBar() {
-  const [n, setN] = useState(0);
+/** A thin bar at the top while requests (or, with `busy`, the next page) take a moment. */
+export function ProgressBar({ busy = false }: { busy?: boolean }) {
+  const [requests, setN] = useState(0);
   const [show, setShow] = useState(false);
   useEffect(() => watchPending(setN), []);
+  const n = requests + (busy ? 1 : 0);
   useEffect(() => {
     if (!n) return setShow(false);
     // Only for requests that take a moment.

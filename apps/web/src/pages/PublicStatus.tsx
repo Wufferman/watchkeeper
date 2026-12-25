@@ -102,7 +102,10 @@ export function PublicStatusPage({ slug }: { slug: string }) {
                     >
                       <Dot status={dot(c.status)} />
                       <strong>{c.label}</strong>
-                      <span className="faint small">{pct(c.uptime90)} in 90 days</span>
+                      <span className="faint small">
+                        {pct(c.uptime90)}
+                        <span className="hide-sm"> in 90 days</span>
+                      </span>
                       <span className={`pill ${pill(c.status)}`}>{COMPONENT[c.status]}</span>
                     </button>
                     <DayBars bars={c.bars} />

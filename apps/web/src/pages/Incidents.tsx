@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { PUBLIC_STATUSES, SEVERITIES, type PublicStatus, type Severity } from "@watchkeeper/core";
+import { PUBLIC_STATUSES, SEVERITIES } from "@watchkeeper/core/constants";
+import type { PublicStatus, Severity } from "@watchkeeper/core";
 import type { Ctx } from "../App.js";
 import { api } from "../api.js";
 import { Link, navigate } from "../router.js";

@@ -1,13 +1,6 @@
 import { useEffect, useState } from "react";
-import {
-  DNS_RECORD_TYPES,
-  MONITOR_TYPE_LABELS,
-  MONITOR_TYPES,
-  type Monitor,
-  type MonitorType,
-  type Policy,
-  type Probe,
-} from "@watchkeeper/core";
+import { DNS_RECORD_TYPES, MONITOR_TYPE_LABELS, MONITOR_TYPES } from "@watchkeeper/core/constants";
+import type { Monitor, MonitorType, Policy, Probe } from "@watchkeeper/core";
 import type { Ctx } from "../App.js";
 import { api } from "../api.js";
 import { Link, navigate } from "../router.js";

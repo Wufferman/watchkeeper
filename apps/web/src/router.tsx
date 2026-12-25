@@ -1,4 +1,11 @@
-import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from "react";
+import {
+  useTransition,
+  useEffect,
+  useState,
+  type AnchorHTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -13,14 +20,16 @@ export function navigate(to: string) {
   window.scrollTo(0, 0);
 }
 
-export function usePath(): string {
+/** The current path, and whether the next page is still loading (the current one stays on screen meanwhile). */
+export function usePath(): [string, boolean] {
   const [path, setPath] = useState(current);
+  const [pending, startTransition] = useTransition();
   useEffect(() => {
-    const on = () => setPath(current());
+    const on = () => startTransition(() => setPath(current()));
     window.addEventListener("popstate", on);
     return () => window.removeEventListener("popstate", on);
   }, []);
-  return path;
+  return [path, pending];
 }
 
 /** Matches "/monitors/:id" against a path; returns the params or null. */

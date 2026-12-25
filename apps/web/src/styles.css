@@ -1118,4 +1118,30 @@ legend {
   .hide-sm {
     display: none;
   }
+  /* The name column takes what is left, and long targets end in "…" instead of widening the table. */
+  td.fill {
+    max-width: 0 !important;
+    width: 100%;
+  }
+  /* Four counts in one row: the monitors stay on the first screen. */
+  .stats {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  .stat {
+    padding: 8px;
+    text-align: center;
+  }
+  .stat .value {
+    font-size: 20px;
+  }
+  .stat .label {
+    font-size: 11px;
+    line-height: 1.25;
+  }
+}
+
+/* While a page's code loads (first visit only; later it is cached). */
+.page-loading {
+  min-height: 60vh;
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MONITOR_TYPE_LABELS } from "@watchkeeper/core";
+import { MONITOR_TYPE_LABELS } from "@watchkeeper/core/constants";
 import type { Ctx } from "../App.js";
 import { api, isDemo } from "../api.js";
 import { Link, navigate } from "../router.js";

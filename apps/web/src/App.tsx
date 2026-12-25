@@ -1,22 +1,41 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { api, isDemo, setCsrf } from "./api.js";
 import { Link, match, navigate, usePath } from "./router.js";
 import type { Me, Overview, Session } from "./types.js";
-import { Icon } from "./ui.js";
-import { AckPage } from "./pages/Ack.js";
-import { Channels } from "./pages/Channels.js";
-import { IncidentPage, Incidents } from "./pages/Incidents.js";
-import { MaintenancePage } from "./pages/Maintenance.js";
-import { MonitorForm } from "./pages/MonitorForm.js";
-import { MonitorPage } from "./pages/Monitor.js";
-import { OnCall } from "./pages/OnCall.js";
-import { OverviewPage } from "./pages/Overview.js";
-import { PageEditor, StatusPages } from "./pages/StatusPages.js";
-import { PublicStatusPage } from "./pages/PublicStatus.js";
-import { Reports } from "./pages/Reports.js";
-import { SettingsPage } from "./pages/Settings.js";
+import { Icon, ProgressBar } from "./ui.js";
 import { SignIn } from "./pages/SignIn.js";
 import { DemoBanner } from "./pages/DemoBanner.js";
+
+// Pages load on first use: a status page's visitors get only the public page, and each part of the app comes when
+// it is opened. The ones people open most are fetched in the background once someone has signed in.
+const pages = {
+  overview: () => import("./pages/Overview.js"),
+  monitor: () => import("./pages/Monitor.js"),
+  incidents: () => import("./pages/Incidents.js"),
+  monitorForm: () => import("./pages/MonitorForm.js"),
+  oncall: () => import("./pages/OnCall.js"),
+  channels: () => import("./pages/Channels.js"),
+  statusPages: () => import("./pages/StatusPages.js"),
+  maintenance: () => import("./pages/Maintenance.js"),
+  reports: () => import("./pages/Reports.js"),
+  settings: () => import("./pages/Settings.js"),
+};
+const OverviewPage = lazy(() => pages.overview().then((m) => ({ default: m.OverviewPage })));
+const MonitorPage = lazy(() => pages.monitor().then((m) => ({ default: m.MonitorPage })));
+const Incidents = lazy(() => pages.incidents().then((m) => ({ default: m.Incidents })));
+const IncidentPage = lazy(() => pages.incidents().then((m) => ({ default: m.IncidentPage })));
+const MonitorForm = lazy(() => pages.monitorForm().then((m) => ({ default: m.MonitorForm })));
+const OnCall = lazy(() => pages.oncall().then((m) => ({ default: m.OnCall })));
+const Channels = lazy(() => pages.channels().then((m) => ({ default: m.Channels })));
+const StatusPages = lazy(() => pages.statusPages().then((m) => ({ default: m.StatusPages })));
+const PageEditor = lazy(() => pages.statusPages().then((m) => ({ default: m.PageEditor })));
+const MaintenancePage = lazy(() => pages.maintenance().then((m) => ({ default: m.MaintenancePage })));
+const Reports = lazy(() => pages.reports().then((m) => ({ default: m.Reports })));
+const SettingsPage = lazy(() => pages.settings().then((m) => ({ default: m.SettingsPage })));
+const PublicStatusPage = lazy(() =>
+  import("./pages/PublicStatus.js").then((m) => ({ default: m.PublicStatusPage })),
+);
+const AckPage = lazy(() => import("./pages/Ack.js").then((m) => ({ default: m.AckPage })));
 
 export interface Ctx {
   me: Me;
@@ -26,7 +45,16 @@ export interface Ctx {
 const RANK = { viewer: 0, responder: 1, admin: 2 } as const;
 
 export function App() {
-  const path = usePath();
+  const [path, loading] = usePath();
+  return (
+    <>
+      <ProgressBar busy={loading} />
+      <Routes path={path} />
+    </>
+  );
+}
+
+function Routes({ path }: { path: string }) {
   const [session, setSession] = useState<Session | null>(null);
   const [hostPage, setHostPage] = useState<string | null | undefined>(undefined);
 
@@ -45,9 +73,19 @@ export function App() {
   }, []);
 
   const publicSlug = match("/status/:slug", path)?.slug ?? (path === "/" && hostPage ? hostPage : null);
-  if (publicSlug) return <PublicStatusPage slug={publicSlug} />;
+  if (publicSlug)
+    return (
+      <Suspense fallback={null}>
+        <PublicStatusPage slug={publicSlug} />
+      </Suspense>
+    );
   const ack = match("/ack/:token", path);
-  if (ack) return <AckPage token={ack.token!} signedIn={!!session?.user} />;
+  if (ack)
+    return (
+      <Suspense fallback={null}>
+        <AckPage token={ack.token!} signedIn={!!session?.user} />
+      </Suspense>
+    );
   if (!session || hostPage === undefined) return null;
   if (!session.user) return <SignIn session={session} onDone={load} />;
   return <Shell me={session.user} name={session.name} path={path} onSignOut={load} />;
@@ -55,6 +93,13 @@ export function App() {
 
 function Shell({ me, name, path, onSignOut }: { me: Me; name: string; path: string; onSignOut: () => void }) {
   const ctx: Ctx = { me, can: (r) => RANK[me.role] >= RANK[r] };
+  useEffect(() => {
+    // Warm the pages people open most, after the first one has drawn.
+    const t = setTimeout(() => {
+      for (const load of [pages.overview, pages.monitor, pages.incidents, pages.oncall]) void load();
+    }, 1500);
+    return () => clearTimeout(t);
+  }, []);
   const [active, setActive] = useState(0);
   useEffect(() => {
     const load = () =>
@@ -146,7 +191,9 @@ function Shell({ me, name, path, onSignOut }: { me: Me; name: string; path: stri
             )}
           </div>
         </aside>
-        <main>{page}</main>
+        <main>
+          <Suspense fallback={<div className="page-loading" aria-busy="true" />}>{page}</Suspense>
+        </main>
       </div>
     </>
   );

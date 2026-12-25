@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { MONITOR_TYPE_LABELS, type MonitorStatus } from "@watchkeeper/core";
+import { MONITOR_TYPE_LABELS } from "@watchkeeper/core/constants";
+import type { MonitorStatus } from "@watchkeeper/core";
 import type { Ctx } from "../App.js";
 import { api } from "../api.js";
 import { Link, navigate } from "../router.js";
@@ -11,7 +12,7 @@ const FILTERS: [string, (s: MonitorStatus) => boolean][] = [
   ["Down", (s) => s === "down"],
   ["Degraded", (s) => s === "degraded"],
   ["Up", (s) => s === "up"],
-  ["Paused", (s) => s === "paused" || s === "maintenance"],
+  ["Paused or in maintenance", (s) => s === "paused" || s === "maintenance"],
 ];
 
 export function OverviewPage({ ctx }: { ctx: Ctx }) {
@@ -145,7 +146,7 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
                     return [
                       head,
                       <tr key={m.id} className="click" onClick={() => navigate(`/monitors/${m.id}`)}>
-                        <td style={{ maxWidth: 320 }}>
+                        <td className="fill" style={{ maxWidth: 320 }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                             <Dot
                               status={m.state.status}
