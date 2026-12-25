@@ -13,6 +13,7 @@ import {
   type ApiHost,
   type Checker,
   type EngineEvent,
+  type Message,
   type Notifier,
 } from "@watchkeeper/core";
 import { hashPassword, registerAuth } from "./auth.js";
@@ -38,6 +39,10 @@ export interface AppOptions {
   /** Registers more routes (Atrium's endpoints) before the API. */
   extend?: (app: FastifyInstance, engine: Engine) => Promise<void> | void;
   fetch?: typeof fetch;
+  /** Sends a message through Atrium's notify@1, for channels of type "atrium". */
+  atriumNotify?: (msg: Message) => Promise<void>;
+  /** Origins that may show Watchkeeper in a frame (Atrium's). */
+  frameAncestors?: string[];
 }
 
 /** The secret for signing links: WATCHKEEPER_SECRET, or one made once and kept in the data directory. */
@@ -63,6 +68,7 @@ export async function buildApp(o: AppOptions) {
       smtpFrom: config.smtpFrom,
       appName: () => engineRef?.settings.name ?? "Watchkeeper",
       fetch: o.fetch,
+      atrium: o.atriumNotify,
     });
   const engine = new Engine({
     store,
@@ -86,10 +92,7 @@ export async function buildApp(o: AppOptions) {
         styleSrc: ["'self'", "'unsafe-inline'"],
         scriptSrc: ["'self'"],
         connectSrc: ["'self'"],
-        frameAncestors: [
-          "'self'",
-          ...(process.env.ATRIUM_URL ? [new URL(process.env.ATRIUM_URL).origin] : []),
-        ],
+        frameAncestors: ["'self'", ...(o.frameAncestors ?? [])],
         // Only over https: on a plain-http address (a LAN install) it would break every script and style.
         upgradeInsecureRequests: config.publicUrl.startsWith("https:") ? [] : null,
       },
@@ -104,7 +107,11 @@ export async function buildApp(o: AppOptions) {
   );
 
   const auth = registerAuth(app, engine, config, { oidc: config.oidc, fetch: o.fetch });
-  const api = createApi(engine, { hashPassword, about: () => ({ version: VERSION }), ...o.host });
+  const api = createApi(engine, {
+    hashPassword,
+    ...o.host,
+    about: () => ({ version: VERSION, ...o.host?.about?.() }),
+  });
 
   app.get("/api/health", async () => ({ status: "ok", version: VERSION }));
   await o.extend?.(app, engine);

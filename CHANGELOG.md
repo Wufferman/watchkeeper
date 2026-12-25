@@ -5,3 +5,5 @@
 - First version: checks (HTTP, TCP, DNS, ping, heartbeat), alerts, on-call schedules and escalation, incidents with
   dependency grouping, status pages, maintenance windows, reports and SLOs, remote probes, the GitHub Pages demo and the
   Docker image.
+- Atrium: manifest, sign-in, MCP tools, events, `uptime.status@1`, discovery over `inventory.services@1` and incident
+  records over `incident.create@1`.

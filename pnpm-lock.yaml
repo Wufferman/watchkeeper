@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@atrium/contract': file:vendor/atrium/atrium-contract-0.3.0.tgz
+
 importers:
 
   .:
@@ -38,6 +41,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@atrium/sdk':
+        specifier: file:../../vendor/atrium/atrium-sdk-0.3.0.tgz
+        version: file:vendor/atrium/atrium-sdk-0.3.0.tgz
       '@fastify/cookie':
         specifier: ^11.0.0
         version: 11.1.6
@@ -78,6 +84,9 @@ importers:
         specifier: ^4.1.0
         version: 4.6.7
     devDependencies:
+      '@atrium/contract':
+        specifier: file:../../vendor/atrium/atrium-contract-0.3.0.tgz
+        version: file:vendor/atrium/atrium-contract-0.3.0.tgz
       '@types/better-sqlite3':
         specifier: ^7.6.0
         version: 7.6.13
@@ -142,6 +151,14 @@ importers:
         version: 4.1.12(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16))
 
 packages:
+
+  '@atrium/contract@file:vendor/atrium/atrium-contract-0.3.0.tgz':
+    resolution: {integrity: sha512-t8+z7rd0UTFGW4hxMfH6eMgTCmfCmfI7nQjfW/WzQuUjNv/oIB0YDxmSPzRSnThKKdNKxRMAqaQRDd0gEMQ8qA==, tarball: file:vendor/atrium/atrium-contract-0.3.0.tgz}
+    version: 0.3.0
+
+  '@atrium/sdk@file:vendor/atrium/atrium-sdk-0.3.0.tgz':
+    resolution: {integrity: sha512-JfCTc6K901WFQidjuR57XQ9KOxvaJvgGY+rlxKdbRfhtHWimC6HL322e2mszC61A86jk3X6LSUBYvnxFx+3ZRw==, tarball: file:vendor/atrium/atrium-sdk-0.3.0.tgz}
+    version: 0.3.0
 
   '@babel/code-frame@7.29.20':
     resolution: {integrity: sha512-ftjFDL2cqMzvvK/x59SijatQjZM4E3T3bPdE7SyLerjEKvoVwQ6KZHGNqadPM75GWCIWNf6oH5HhF+0zP1bVIA==}
@@ -2109,6 +2126,15 @@ packages:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
+
+  '@atrium/contract@file:vendor/atrium/atrium-contract-0.3.0.tgz':
+    dependencies:
+      zod: 4.6.7
+
+  '@atrium/sdk@file:vendor/atrium/atrium-sdk-0.3.0.tgz':
+    dependencies:
+      '@atrium/contract': file:vendor/atrium/atrium-contract-0.3.0.tgz
+      jose: 6.3.1
 
   '@babel/code-frame@7.29.20':
     dependencies:

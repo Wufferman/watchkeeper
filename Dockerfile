@@ -10,6 +10,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/core/package.json packages/core/
+COPY vendor vendor
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm --filter @watchkeeper/web run build \

@@ -21,6 +21,8 @@ checks. Break the database and watch one incident open with the database as its 
   webhook subscriptions and an Atom feed. Maintenance windows are announced and do not count as down time.
 - **Reports**: uptime, SLOs and error budgets, mean time to acknowledge and to resolve, as a printable page or CSV.
 - **Remote probes**: the same image checks from another region or inside a private network.
+- **Atrium**: sign-in, MCP tools and events through [Atrium](https://github.com/wufferman/atrium); monitors proposed
+  from archlens's services with their dependencies, and incidents recorded in Fathom. See [docs/ATRIUM.md](docs/ATRIUM.md).
 
 ## Run it
 
@@ -37,6 +39,7 @@ settings; the main ones:
 | `DATABASE_URL`                                        | SQLite in `/data`       | Or `postgres://…`                                               |
 | `SMTP_URL`, `SMTP_FROM`                               |                         | For email alerts                                                |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` |                         | Single sign-on; `OIDC_ROLE_CLAIM` and `OIDC_ROLE_MAP` map roles |
+| `ATRIUM_URL`, `ATRIUM_CONNECT_TOKEN`                  |                         | Join an Atrium ([docs/ATRIUM.md](docs/ATRIUM.md))               |
 
 A probe: create it in Settings → Probes, then
 `docker run -d -e WATCHKEEPER_URL=… -e WATCHKEEPER_PROBE_TOKEN=wkp_… ghcr.io/wufferman/watchkeeper probe`.

@@ -5,3 +5,6 @@ onlyBuiltDependencies:
   - "@node-rs/argon2"
   - better-sqlite3
   - esbuild
+# @atrium/sdk is vendored (built from Wufferman/atrium); its @atrium/contract dependency comes from the same folder.
+overrides:
+  "@atrium/contract": "file:vendor/atrium/atrium-contract-0.3.0.tgz"

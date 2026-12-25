@@ -13,6 +13,7 @@
     "build": "node scripts/build.mjs"
   },
   "dependencies": {
+    "@atrium/sdk": "file:../../vendor/atrium/atrium-sdk-0.3.0.tgz",
     "@fastify/cookie": "^11.0.0",
     "@fastify/helmet": "^13.0.0",
     "@fastify/rate-limit": "^11.0.0",
@@ -28,6 +29,7 @@
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@atrium/contract": "file:../../vendor/atrium/atrium-contract-0.3.0.tgz",
     "@types/better-sqlite3": "^7.6.0",
     "@types/nodemailer": "^7.0.0",
     "@types/pg": "^8.23.1",

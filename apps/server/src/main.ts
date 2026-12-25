@@ -1,4 +1,4 @@
-import { buildApp } from "./app.js";
+import { buildApp, VERSION } from "./app.js";
 import { ConfigError, loadConfig } from "./config.js";
 import { runProbe } from "./probe.js";
 import { openStore } from "./sqlstore.js";
@@ -13,8 +13,11 @@ async function main() {
   }
   const config = loadConfig();
   const store = await openStore(config.database);
-  const { app, engine } = await buildApp({ config, store, logger: true, ...(await withAtrium(config)) });
+  const atrium = await withAtrium(config, VERSION);
+  const { app, engine } = await buildApp({ config, store, logger: true, ...atrium.options });
   await app.listen({ host: config.host, port: config.port });
+  // Registers with Atrium (or answers its consent check) once the server answers.
+  atrium.start().catch((e) => app.log.error({ err: e }, "could not register with Atrium"));
   let busy = false;
   const timer = setInterval(() => {
     if (busy) return;
