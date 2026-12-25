@@ -1,0 +1,28 @@
+# Watchkeeper on its own: docker compose -f deploy/compose.yaml up -d, then open http://localhost:4300
+# The first visitor creates the administrator account.
+services:
+  watchkeeper:
+    image: ${WATCHKEEPER_IMAGE:-ghcr.io/wufferman/watchkeeper:latest}
+    restart: unless-stopped
+    ports: ["4300:4300"]
+    environment:
+      # The address people use: links in alerts and status pages point here.
+      WATCHKEEPER_URL: ${WATCHKEEPER_URL:-http://localhost:4300}
+      # Email alerts (optional), such as smtp://user:pass@smtp.example.com:587
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-Watchkeeper <watchkeeper@example.com>}
+      # PostgreSQL instead of SQLite (optional): postgres://watchkeeper:secret@db/watchkeeper
+      DATABASE_URL: ${DATABASE_URL:-}
+    volumes: ["watchkeeper-data:/data"]
+
+  # A probe in another place (optional): create it in Settings → Probes and paste its token here.
+  # probe:
+  #   image: ${WATCHKEEPER_IMAGE:-ghcr.io/wufferman/watchkeeper:latest}
+  #   command: probe
+  #   healthcheck: { disable: true }
+  #   environment:
+  #     WATCHKEEPER_URL: https://watchkeeper.example.com
+  #     WATCHKEEPER_PROBE_TOKEN: wkp_...
+
+volumes:
+  watchkeeper-data:

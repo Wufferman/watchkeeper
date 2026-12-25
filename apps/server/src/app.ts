@@ -90,6 +90,8 @@ export async function buildApp(o: AppOptions) {
           "'self'",
           ...(process.env.ATRIUM_URL ? [new URL(process.env.ATRIUM_URL).origin] : []),
         ],
+        // Only over https: on a plain-http address (a LAN install) it would break every script and style.
+        upgradeInsecureRequests: config.publicUrl.startsWith("https:") ? [] : null,
       },
     },
     crossOriginEmbedderPolicy: false,
