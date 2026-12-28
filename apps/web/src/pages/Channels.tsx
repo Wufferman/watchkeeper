@@ -45,7 +45,8 @@ const host = (url: string) => {
   }
 };
 
-export function Channels({ ctx }: { ctx: Ctx }) {
+/** Two pages on one data load: Channels (team places for alerts) and People (accounts, roles, how each is paged). */
+export function Channels({ ctx, view }: { ctx: Ctx; view: "channels" | "people" }) {
   const { data, error, reload } = useData(async () => {
     const [channels, users] = await Promise.all([
       api.get<Channel[]>("/api/channels"),
@@ -63,23 +64,23 @@ export function Channels({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <div className="page-head">
-        <h1>Channels and people</h1>
+        <h1>{view === "people" ? "People" : "Channels"}</h1>
         <div className="actions">
-          {admin && (
-            <>
-              <button className="btn" onClick={() => setEditU("new")}>
-                <Icon name="plus" />
-                Add a person
-              </button>
-              <button className="btn primary" onClick={() => setEditC("new")}>
-                <Icon name="plus" />
-                Add a channel
-              </button>
-            </>
+          {admin && view === "people" && (
+            <button className="btn primary" onClick={() => setEditU("new")}>
+              <Icon name="plus" />
+              Add a person
+            </button>
+          )}
+          {admin && view === "channels" && (
+            <button className="btn primary" onClick={() => setEditC("new")}>
+              <Icon name="plus" />
+              Add a channel
+            </button>
           )}
         </div>
       </div>
-      <div className="grid two">
+      {view === "channels" && (
         <div className="card flush">
           <h2>Channels</h2>
           <p className="muted small" style={{ padding: "0 16px" }}>
@@ -153,11 +154,15 @@ export function Channels({ ctx }: { ctx: Ctx }) {
             <Empty title="No channels">Slack, Teams, Discord, email, ntfy or any webhook.</Empty>
           )}
         </div>
+      )}
+      {view === "people" && (
         <div className="card flush">
-          <h2>People</h2>
-          <p className="muted small" style={{ padding: "0 16px" }}>
-            People are paged by email, and by phone push with a ntfy topic. Each alert has a link to
-            acknowledge it.
+          <p className="muted small" style={{ padding: "12px 16px 0" }}>
+            Everyone who signs in appears here. <strong>Administrators</strong> set up monitors, channels,
+            on-call and people; <strong>responders</strong> work incidents, maintenance and on-call overrides;{" "}
+            <strong>viewers</strong> only look. Signing in through Atrium or another provider sets the role
+            from it each time, when it sends one. People are paged by email, and by phone push with a ntfy
+            topic; each alert has a link to acknowledge it.
           </p>
           <table>
             <tbody>
@@ -235,7 +240,7 @@ export function Channels({ ctx }: { ctx: Ctx }) {
             </tbody>
           </table>
         </div>
-      </div>
+      )}
       {editC && (
         <ChannelForm c={editC === "new" ? null : editC} onClose={() => setEditC(null)} onSaved={reload} />
       )}

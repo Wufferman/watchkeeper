@@ -33,6 +33,9 @@ COPY --from=build /out/package.json ./package.json
 COPY --from=build /out/dist ./dist
 COPY --from=build /out/web ./web
 RUN mkdir -p /data && chown node:node /data
+# Memory: a small young generation (2 MB semi-spaces instead of 16) and two malloc arenas keep a quiet server
+# around 90-100 MB instead of peaking 30-40 MB higher; old-space (the real data) is not capped.
+ENV NODE_OPTIONS="--max-semi-space-size=2" MALLOC_ARENA_MAX=2
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=4300 \

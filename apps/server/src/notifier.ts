@@ -1,6 +1,6 @@
 import { lookup } from "node:dns/promises";
 import net from "node:net";
-import nodemailer, { type Transporter } from "nodemailer";
+import type { Transporter } from "nodemailer";
 import type { Message, Notifier, Recipient } from "@watchkeeper/core";
 import { USER_AGENT } from "./checks.js";
 
@@ -80,7 +80,8 @@ export function createNotifier(o: NotifierOptions): Notifier {
     extra: { ackUrl?: string; unsubscribeUrl?: string } = {},
   ) => {
     if (!o.smtpUrl) throw new Error("Email is not set up: set SMTP_URL (and SMTP_FROM)");
-    mail ??= nodemailer.createTransport(o.smtpUrl);
+    // Loaded on the first mail: most installs never send one.
+    mail ??= (await import("nodemailer")).default.createTransport(o.smtpUrl);
     const lines = [
       msg.text,
       "",

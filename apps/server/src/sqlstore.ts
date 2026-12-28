@@ -7,7 +7,7 @@ import { dirname } from "node:path";
 import SQLite from "better-sqlite3";
 import { Kysely, PostgresDialect, SqliteDialect, sql, type Generated } from "kysely";
 import { Migrator, type Migration } from "kysely/migration";
-import pg from "pg";
+import type pgTypes from "pg";
 import {
   hourOf,
   type CheckResult,
@@ -18,7 +18,15 @@ import {
 } from "@watchkeeper/core";
 
 // PostgreSQL's bigint arrives as a string by default; these fit in a JS number.
-pg.types.setTypeParser(20, (v) => Number(v));
+/** Loaded only for PostgreSQL: a SQLite install never pays for the driver's memory. */
+let pgLoaded: typeof pgTypes | undefined;
+async function loadPg(): Promise<typeof pgTypes> {
+  if (!pgLoaded) {
+    pgLoaded = (await import("pg")).default;
+    pgLoaded.types.setTypeParser(20, (v) => Number(v));
+  }
+  return pgLoaded;
+}
 
 interface Tables {
   docs: { kind: string; id: string; data: string };
@@ -88,6 +96,7 @@ export async function openStore(url: string): Promise<SqlStore> {
   let db: Kysely<Tables>;
   const postgres = /^postgres(ql)?:\/\//.test(url);
   if (postgres) {
+    const pg = await loadPg();
     db = new Kysely<Tables>({
       dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: url, max: 10 }) }),
     });

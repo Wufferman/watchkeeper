@@ -151,6 +151,7 @@ function Shell({ me, path, onSignOut }: { me: Me; path: string; onSignOut: () =>
     ["/pages", "Status pages", "pages"],
     ["/maintenance", "Maintenance", "maintenance"],
     ["/channels", "Channels", "channels"],
+    ["/people", "People", "people"],
     ["/reports", "Reports", "reports"],
     ["/settings", "Settings", "settings"],
   ];
@@ -189,7 +190,8 @@ function Shell({ me, path, onSignOut }: { me: Me; path: string; onSignOut: () =>
   else if (path === "/incidents") page = <Incidents ctx={ctx} />;
   else if ((m = match("/incidents/:id", path))) page = <IncidentPage ctx={ctx} id={m.id!} />;
   else if (path === "/oncall") page = <OnCall ctx={ctx} />;
-  else if (path === "/channels") page = <Channels ctx={ctx} />;
+  else if (path === "/channels") page = <Channels ctx={ctx} view="channels" />;
+  else if (path === "/people") page = <Channels ctx={ctx} view="people" />;
   else if (path === "/pages") page = <StatusPages ctx={ctx} />;
   else if (path === "/pages/new") page = <PageEditor ctx={ctx} />;
   else if ((m = match("/pages/:id", path))) page = <PageEditor ctx={ctx} id={m.id} />;
