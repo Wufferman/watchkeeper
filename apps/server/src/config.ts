@@ -15,6 +15,8 @@ export interface OidcConfig {
   defaultRole: "admin" | "responder" | "viewer";
   /** Only these email domains, when set. */
   allowedDomains: string[];
+  /** Scopes asked for (OIDC_SCOPES); the role claim may need its own, such as "roles". */
+  scopes: string;
 }
 
 export interface Config {
@@ -115,6 +117,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       defaultRole: (["admin", "responder", "viewer"].includes(env.OIDC_DEFAULT_ROLE ?? "")
         ? env.OIDC_DEFAULT_ROLE
         : "viewer") as OidcConfig["defaultRole"],
+      scopes: env.OIDC_SCOPES?.trim() || "openid email profile",
       allowedDomains: (env.OIDC_ALLOWED_DOMAINS ?? "")
         .split(",")
         .map((d) => d.trim().toLowerCase())

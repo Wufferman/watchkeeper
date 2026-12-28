@@ -178,7 +178,13 @@ function registerOidc(
   const flowCookie = config.cookieSecure ? "__Host-wk_sso" : "wk_sso";
   let discovery:
     | {
-        doc: { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string };
+        doc: {
+          issuer: string;
+          authorization_endpoint: string;
+          token_endpoint: string;
+          jwks_uri: string;
+          userinfo_endpoint?: string;
+        };
         until: number;
       }
     | undefined;
@@ -228,7 +234,7 @@ function registerOidc(
         response_type: "code",
         client_id: sso.clientId,
         redirect_uri: redirectUri,
-        scope: "openid email profile",
+        scope: sso.scopes,
         state: flow.state,
         nonce: flow.nonce,
         code_challenge: b64(createHash("sha256").update(flow.verifier).digest()),
@@ -272,6 +278,7 @@ function registerOidc(
         });
         const body = (await res.json().catch(() => ({}))) as {
           id_token?: string;
+          access_token?: string;
           error?: string;
           error_description?: string;
         };
@@ -285,6 +292,18 @@ function registerOidc(
           clockTolerance: 60,
         }));
         if (claims.nonce !== flow.nonce) throw new Error("the ID token's nonce does not match this sign-in");
+        // Providers may put only "sub" in the ID token and the rest (email, name, roles) in userinfo: Atrium does,
+        // as the OpenID Connect spec suggests for this flow. The userinfo answer must be about the same person.
+        if (doc.userinfo_endpoint && body.access_token) {
+          const info = await f(doc.userinfo_endpoint, {
+            headers: { authorization: `Bearer ${body.access_token}`, accept: "application/json" },
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (!info.ok) throw new Error(`the userinfo endpoint answered ${info.status}`);
+          const more = (await info.json()) as JWTPayload;
+          if (more.sub !== claims.sub) throw new Error("the userinfo answer is about another person");
+          claims = { ...claims, ...more };
+        }
       } catch (e) {
         req.log.warn({ err: e }, "sign-in failed");
         return fail(reply, `Signing in with ${sso.name} failed: ${(e as Error).message}`);

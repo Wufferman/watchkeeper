@@ -33,14 +33,14 @@ docker run -d -p 4300:4300 -v watchkeeper:/data ghcr.io/wufferman/watchkeeper
 Open http://localhost:4300 and create the administrator account. [deploy/compose.yaml](deploy/compose.yaml) has the
 settings; the main ones:
 
-| Variable                                              | Default                 |                                                                 |
-| ----------------------------------------------------- | ----------------------- | --------------------------------------------------------------- |
-| `WATCHKEEPER_URL`                                     | `http://localhost:4300` | The address people use, for links in alerts                     |
-| `DATABASE_URL`                                        | SQLite in `/data`       | Or `postgres://…`                                               |
-| `SMTP_URL`, `SMTP_FROM`                               |                         | For email alerts                                                |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` |                         | Single sign-on; `OIDC_ROLE_CLAIM` and `OIDC_ROLE_MAP` map roles |
-| `ATRIUM_URL`, `ATRIUM_CONNECT_TOKEN`                  |                         | Join an Atrium ([docs/ATRIUM.md](docs/ATRIUM.md))               |
-| `BRAND_NAME`, `BRAND_TAGLINE`, `BRAND_ACCENT`         |                         | White label: defaults for Settings → Branding (below)           |
+| Variable                                              | Default                 |                                                                                                                                                                                                              |
+| ----------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `WATCHKEEPER_URL`                                     | `http://localhost:4300` | The address people use, for links in alerts                                                                                                                                                                  |
+| `DATABASE_URL`                                        | SQLite in `/data`       | Or `postgres://…`                                                                                                                                                                                            |
+| `SMTP_URL`, `SMTP_FROM`                               |                         | For email alerts                                                                                                                                                                                             |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` |                         | Single sign-on; `OIDC_ROLE_CLAIM` and `OIDC_ROLE_MAP` map roles, `OIDC_SCOPES` (default `openid email profile`) adds scopes such as `roles`. Email, name and roles may come in the ID token or from userinfo |
+| `ATRIUM_URL`, `ATRIUM_CONNECT_TOKEN`                  |                         | Join an Atrium ([docs/ATRIUM.md](docs/ATRIUM.md))                                                                                                                                                            |
+| `BRAND_NAME`, `BRAND_TAGLINE`, `BRAND_ACCENT`         |                         | White label: defaults for Settings → Branding (below)                                                                                                                                                        |
 
 ### White label
 

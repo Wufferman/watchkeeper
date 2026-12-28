@@ -113,6 +113,8 @@ export function atriumOidc(settings: AtriumSettings): NonNullable<Config["oidc"]
     createUsers: true,
     defaultRole: "viewer",
     allowedDomains: [],
+    // Atrium sends the roles people have in Watchkeeper for the "roles" scope.
+    scopes: "openid email profile roles",
   };
 }
 
