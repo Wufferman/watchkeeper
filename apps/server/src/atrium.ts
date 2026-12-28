@@ -70,6 +70,12 @@ export function watchkeeperManifest(config: Config, version: string) {
         href: "/api/atrium/uptime",
         description: "Which monitors are up, and the open incidents.",
       },
+      {
+        capability: "search@1",
+        href: "/api/atrium/search",
+        description:
+          "Monitors, incidents, on-call schedules, status pages and maintenance, for Atrium's search.",
+      },
     ],
     requires: [
       {
@@ -318,6 +324,25 @@ export async function withAtrium(
         const q = req.query as { system?: string; ref?: string };
         return uptimeStatus(engine, link, q);
       });
+      app.get("/api/atrium/search", async (req, reply) => {
+        let who: AtriumToken;
+        try {
+          who = await atrium.authorize(req.headers.authorization, "search@1");
+        } catch (e) {
+          if (e instanceof AtriumTokenError) return reply.code(401).send({ error: e.message });
+          throw e;
+        }
+        const q = req.query as { q?: string; limit?: string };
+        const text = String(q.q ?? "").trim();
+        if (!text || text.length > 200)
+          return reply.code(400).send({ error: "VALIDATION", message: "q must be 1 to 200 characters" });
+        // People search with their own Watchkeeper role: none, no results.
+        if (who.person && !roleOf(who)) return { results: [] };
+        reply.header("cache-control", "private, max-age=30");
+        return {
+          results: await search(engine, link, text, Math.min(50, Math.max(1, Number(q.limit) || 10))),
+        };
+      });
     },
   };
   return { options, start: () => atrium.start(), atrium };
@@ -384,12 +409,91 @@ export async function uptimeStatus(
 
 const RANK: Record<Role, number> = { viewer: 0, responder: 1, admin: 2 };
 
+/** The Watchkeeper role of the person Atrium calls for (a system calling for itself reads as a viewer). */
+function roleOf(who: AtriumToken): Role | null {
+  const roles = who.person?.roles ?? [];
+  return (
+    (["admin", "responder", "viewer"] as const).find((r) => roles.includes(r)) ??
+    (who.person ? null : "viewer")
+  );
+}
+
+type SearchResult = { title: string; url: string; snippet?: string; type: string };
+
+/**
+ * search@1: monitors (name, address, group), incidents (title, number), on-call schedules, status pages and
+ * maintenance windows. Every word must match; titles that match come first, then the newest.
+ */
+export async function search(
+  engine: Engine,
+  link: (p: string) => string,
+  q: string,
+  limit: number,
+): Promise<SearchResult[]> {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits: (SearchResult & { rank: number; at: string })[] = [];
+  const add = (title: string, more: string, r: Omit<SearchResult, "title"> & { at?: string }) => {
+    const all = `${title} ${more}`.toLowerCase();
+    if (!words.every((w) => all.includes(w))) return;
+    const inTitle = words.every((w) => title.toLowerCase().includes(w));
+    hits.push({ ...r, title: title.slice(0, 200), rank: inTitle ? 0 : 1, at: r.at ?? "" });
+  };
+  const STATUS: Record<string, string> = {
+    up: "Up",
+    down: "Down",
+    degraded: "Degraded",
+    pending: "Waiting for a check",
+  };
+  for (const m of engine.listMonitors()) {
+    const s = engine.state(m.id);
+    add(m.name, `${m.target} ${m.group ?? ""} ${m.type}`, {
+      url: link(`monitors/${m.id}`),
+      type: "monitor",
+      snippet: [m.paused ? "Paused" : (STATUS[s.status] ?? s.status), m.type.toUpperCase(), m.target, m.group]
+        .filter(Boolean)
+        .join(" · ")
+        .slice(0, 500),
+    });
+  }
+  const store = engine.store;
+  const [incidents, schedules, pages, windows] = await Promise.all([
+    store.all("incident"),
+    store.all("schedule"),
+    store.all("page"),
+    store.all("maintenance"),
+  ]);
+  for (const i of incidents)
+    if (!i.mergedInto)
+      add(`#${i.number} ${i.title}`, i.severity, {
+        url: link(`incidents/${i.id}`),
+        type: "incident",
+        snippet: `${i.status[0]!.toUpperCase()}${i.status.slice(1)} · ${i.severity} · opened ${i.openedAt.slice(0, 16).replace("T", " ")}`,
+        at: i.openedAt,
+      });
+  for (const s of schedules)
+    add(s.name, "on-call schedule", { url: link("oncall"), type: "schedule", snippet: "On-call schedule" });
+  for (const p of pages)
+    add(p.title, `${p.slug} ${p.description} ${p.domain ?? ""}`, {
+      url: link(`pages/${p.id}`),
+      type: "status page",
+      snippet: [`Status page /status/${p.slug}`, p.description].filter(Boolean).join(" · ").slice(0, 500),
+    });
+  for (const w of windows)
+    add(w.title, "maintenance", {
+      url: link("maintenance"),
+      type: "maintenance",
+      snippet: `Maintenance ${w.startsAt.slice(0, 16).replace("T", " ")} to ${w.endsAt.slice(0, 16).replace("T", " ")}`,
+      at: w.startsAt,
+    });
+  return hits
+    .sort((a, b) => a.rank - b.rank || b.at.localeCompare(a.at) || a.title.localeCompare(b.title))
+    .slice(0, limit)
+    .map(({ rank: _rank, at: _at, ...r }) => r);
+}
+
 /** MCP tools, for the person Atrium calls for: their Watchkeeper role decides what they may do. */
 function mcpTools(engine: () => Engine, who: AtriumToken): McpTool<AtriumToken>[] {
-  const roles = who.person?.roles ?? [];
-  const role =
-    (["admin", "responder", "viewer"] as const).find((r) => roles.includes(r)) ??
-    (who.person ? null : "viewer");
+  const role = roleOf(who);
   if (!role) return [];
   const actor = async () => {
     const users = await engine().store.all("user");

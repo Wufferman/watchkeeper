@@ -159,11 +159,49 @@ describe("Watchkeeper connected to Atrium", () => {
   it("serves its manifest and lets Atrium frame it", async () => {
     const res = await app.inject("/.well-known/atrium.json");
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ id: "watchkeeper", provides: [{ capability: "uptime.status@1" }] });
+    expect(res.json()).toMatchObject({
+      id: "watchkeeper",
+      provides: [{ capability: "uptime.status@1" }, { capability: "search@1" }],
+    });
     const health = await app.inject("/api/health");
     expect(health.headers["content-security-policy"]).toContain(`frame-ancestors 'self' ${ATRIUM}`);
     // HTTPS is the reverse proxy's decision: the app never pins browsers to it.
     expect(health.headers["strict-transport-security"]).toBeUndefined();
+  });
+
+  it("answers search@1 with monitors, incidents and pages, for people with a Watchkeeper role", async () => {
+    expect((await app.inject("/api/atrium/search?q=shop")).statusCode).toBe(401);
+    const made = [
+      await engine.createMonitor({
+        name: "Checkout API",
+        type: "http",
+        target: "https://shop.example.com/api",
+      }),
+      await engine.createMonitor({ name: "Intranet", type: "http", target: "https://intra.example.com" }),
+    ];
+    const ask = async (q: string, person?: { email: string; roles: string[] }) =>
+      app.inject({
+        url: `/api/atrium/search?q=${encodeURIComponent(q)}`,
+        headers: { authorization: `Bearer ${await token("search", "search@1", person)}` },
+      });
+    const res = await ask("shop");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().results).toEqual([
+      {
+        title: "Checkout API",
+        url: expect.stringMatching(/^https:\/\/wk\.example\.com\/monitors\//),
+        type: "monitor",
+        snippet: "Waiting for a check · HTTP · https://shop.example.com/api",
+      },
+    ]);
+    // Every word must match, anywhere in the record.
+    expect((await ask("checkout intra")).json().results).toEqual([]);
+    expect((await ask("intra")).json().results.map((r: { title: string }) => r.title)).toEqual(["Intranet"]);
+    // A person with a role finds the same; one without a Watchkeeper role finds nothing.
+    expect((await ask("shop", { email: "v@example.com", roles: ["viewer"] })).json().results).toHaveLength(1);
+    expect((await ask("shop", { email: "x@example.com", roles: [] })).json().results).toEqual([]);
+    expect((await ask("")).statusCode).toBe(400);
+    for (const m of made) await engine.deleteMonitor(m.id);
   });
 
   it("answers uptime.status@1 only with a token for its scope", async () => {
