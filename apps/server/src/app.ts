@@ -101,6 +101,9 @@ export async function buildApp(o: AppOptions) {
     crossOriginEmbedderPolicy: false,
     // Atrium shows Watchkeeper in a frame; frame-ancestors above decides who may.
     frameguard: false,
+    // No HSTS: the reverse proxy in front decides about HTTPS. Sent from here it pins the host to HTTPS in
+    // every browser for a year, and a host that later serves plain http (or another port) becomes unreachable.
+    strictTransportSecurity: false,
   });
   // Heartbeats may post plain text (a cron job's output).
   app.addContentTypeParser("text/plain", { parseAs: "string", bodyLimit: 64 * 1024 }, (_req, body, done) =>

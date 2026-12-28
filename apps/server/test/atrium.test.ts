@@ -162,6 +162,8 @@ describe("Watchkeeper connected to Atrium", () => {
     expect(res.json()).toMatchObject({ id: "watchkeeper", provides: [{ capability: "uptime.status@1" }] });
     const health = await app.inject("/api/health");
     expect(health.headers["content-security-policy"]).toContain(`frame-ancestors 'self' ${ATRIUM}`);
+    // HTTPS is the reverse proxy's decision: the app never pins browsers to it.
+    expect(health.headers["strict-transport-security"]).toBeUndefined();
   });
 
   it("answers uptime.status@1 only with a token for its scope", async () => {
