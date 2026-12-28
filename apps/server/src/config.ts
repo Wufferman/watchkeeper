@@ -1,4 +1,6 @@
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { extname, join } from "node:path";
+import { brandingInput, type BrandingDefaults } from "@watchkeeper/core";
 
 export interface OidcConfig {
   name: string;
@@ -30,6 +32,51 @@ export interface Config {
   webDist: string | null;
   /** Lets the first visitor create the administrator account (on by default until there is one). */
   allowSetup: boolean;
+  /** White label: BRAND_* defaults; with BRAND_LOCKED administrators cannot change them. */
+  branding: BrandingDefaults;
+}
+
+const LOGO_TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+};
+function logoFile(file: string | undefined, name: string) {
+  if (!file) return undefined;
+  const type = LOGO_TYPES[extname(file).toLowerCase()];
+  if (!type) throw new ConfigError(`${name} must be a .png, .svg, .jpg or .webp file (it is "${file}")`);
+  try {
+    return `data:${type};base64,${readFileSync(file).toString("base64")}`;
+  } catch {
+    throw new ConfigError(`${name} is "${file}", which cannot be read`);
+  }
+}
+
+/** BRAND_NAME, BRAND_TAGLINE, BRAND_ACCENT, BRAND_LOGO_FILE, BRAND_LOGO_DARK_FILE, BRAND_HIDE_POWERED_BY, BRAND_LOCKED. */
+export function brandingFromEnv(env: Record<string, string | undefined>): BrandingDefaults {
+  const b = {
+    name: env.BRAND_NAME || undefined,
+    tagline: env.BRAND_TAGLINE,
+    accent: env.BRAND_ACCENT || undefined,
+    logo: logoFile(env.BRAND_LOGO_FILE, "BRAND_LOGO_FILE"),
+    logoDark: logoFile(env.BRAND_LOGO_DARK_FILE, "BRAND_LOGO_DARK_FILE"),
+    hidePoweredBy: env.BRAND_HIDE_POWERED_BY ? bool(env.BRAND_HIDE_POWERED_BY, false) : undefined,
+  };
+  const check = brandingInput.partial().safeParse(b);
+  if (!check.success)
+    throw new ConfigError(
+      `${check.error.issues
+        .map(
+          (i) =>
+            `BRAND_${String(i.path[0])
+              .replace(/[A-Z]/g, (c) => "_" + c)
+              .toUpperCase()}: ${i.message}`,
+        )
+        .join("; ")}`,
+    );
+  return { ...b, locked: bool(env.BRAND_LOCKED, false) };
 }
 
 const bool = (v: string | undefined, d: boolean) =>
@@ -87,5 +134,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     oidc,
     webDist: env.WATCHKEEPER_WEB_DIST ?? null,
     allowSetup: bool(env.WATCHKEEPER_ALLOW_SETUP, true),
+    branding: brandingFromEnv(env),
   };
 }

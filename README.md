@@ -40,6 +40,24 @@ settings; the main ones:
 | `SMTP_URL`, `SMTP_FROM`                               |                         | For email alerts                                                |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` |                         | Single sign-on; `OIDC_ROLE_CLAIM` and `OIDC_ROLE_MAP` map roles |
 | `ATRIUM_URL`, `ATRIUM_CONNECT_TOKEN`                  |                         | Join an Atrium ([docs/ATRIUM.md](docs/ATRIUM.md))               |
+| `BRAND_NAME`, `BRAND_TAGLINE`, `BRAND_ACCENT`         |                         | White label: defaults for Settings → Branding (below)           |
+
+### White label
+
+Watchkeeper can carry another name, tagline, accent colour and logo. An administrator sets them in **Settings →
+Branding**, with a preview in both themes, or the installation sets defaults:
+
+| Variable                                  | Meaning                                                                            |
+| ----------------------------------------- | ---------------------------------------------------------------------------------- |
+| `BRAND_NAME`, `BRAND_TAGLINE`             | The name (bar, browser tab, sign-in, alerts, emails, Atrium) and sign-in line      |
+| `BRAND_ACCENT`                            | `#rrggbb`; each theme gets a shade of it that keeps text readable (WCAG 3:1/4.5:1) |
+| `BRAND_LOGO_FILE`, `BRAND_LOGO_DARK_FILE` | A .png, .svg, .jpg or .webp file (≤ 256 KB); the second for the dark theme         |
+| `BRAND_HIDE_POWERED_BY`                   | `true` hides "Powered by" on the sign-in and public status pages                   |
+| `BRAND_LOCKED`                            | `true` fixes the branding: administrators cannot change it                         |
+
+Status colours (up, degraded, down) are not brandable, so they always mean the same. Each public status page keeps
+its own title, logo and colour. The demo takes the same settings at build time as `VITE_BRAND_*`
+(`VITE_BRAND_LOGO_FILE` for the logo).
 
 A probe: create it in Settings → Probes, then
 `docker run -d -e WATCHKEEPER_URL=… -e WATCHKEEPER_PROBE_TOKEN=wkp_… ghcr.io/wufferman/watchkeeper probe`.

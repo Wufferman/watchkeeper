@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { logoOf, useBranding } from "./brand.js";
 import { openMenu, type Items } from "./menu.js";
 import { Palette, showPalette } from "./palette.js";
 import { setTheme, theme } from "./theme.js";
@@ -91,12 +92,14 @@ function Routes({ path }: { path: string }) {
     );
   if (!session || hostPage === undefined) return null;
   if (!session.user) return <SignIn session={session} onDone={load} />;
-  return <Shell me={session.user} name={session.name} path={path} onSignOut={load} />;
+  return <Shell me={session.user} path={path} onSignOut={load} />;
 }
 
 const ROLE_NAMES = { admin: "Administrator", responder: "Responder", viewer: "Viewer" } as const;
 
-function Shell({ me, name, path, onSignOut }: { me: Me; name: string; path: string; onSignOut: () => void }) {
+function Shell({ me, path, onSignOut }: { me: Me; path: string; onSignOut: () => void }) {
+  const brand = useBranding();
+  const name = brand.name;
   const ctx: Ctx = { me, can: (r) => RANK[me.role] >= RANK[r] };
   useEffect(() => {
     // Warm the pages people open most, after the first one has drawn.
@@ -214,7 +217,7 @@ function Shell({ me, name, path, onSignOut }: { me: Me; name: string; path: stri
       <header className="top">
         <div className="bar">
           <Link to="/" className="brand" aria-label={`${name}: overview`}>
-            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
+            <img src={logoOf(brand)} alt="" />
             <span>{name}</span>
           </Link>
           {watch && (

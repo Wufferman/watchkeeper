@@ -15,6 +15,7 @@ import {
   type PublicStatus,
   type Severity,
   type IncidentStatus,
+  MAX_LOGO_BYTES,
 } from "./constants.js";
 
 export * from "./constants.js";
@@ -427,7 +428,6 @@ export interface Delivery {
 }
 
 export const settingsInput = z.object({
-  name: z.string().trim().min(1).max(60).default("Watchkeeper"),
   defaultPolicyId: id.nullable().default(null),
   /** Raw results are kept this many days; hourly rollups 400 days. */
   retentionDays: z.number().int().min(1).max(90).default(30),
@@ -455,3 +455,28 @@ export interface Entities {
   meta: { id: string; value: unknown };
 }
 export type Kind = keyof Entities;
+
+// ── Branding ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+const logo = z
+  .string()
+  .max(Math.ceil((MAX_LOGO_BYTES * 4) / 3) + 64, "the logo must be at most 256 KB")
+  .regex(
+    /^data:image\/(png|svg\+xml|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/,
+    "the logo must be a PNG, SVG, JPEG or WebP image",
+  )
+  .nullable();
+export const brandingInput = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1, "the name must not be empty")
+    .max(40, "the name must be at most 40 characters"),
+  tagline: z.string().trim().max(80, "the tagline must be at most 80 characters"),
+  accent: z.string().regex(/^#[0-9a-f]{6}$/i, "the colour must look like #f2a93b"),
+  logo,
+  logoDark: logo,
+  hidePoweredBy: z.boolean(),
+});
+/** A change: any of the fields, or `reset` to go back to the installation's defaults. */
+export const brandingPatch = brandingInput.partial().extend({ reset: z.boolean().optional() });

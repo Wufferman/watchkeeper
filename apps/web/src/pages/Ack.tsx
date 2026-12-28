@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { logoOf, useBranding } from "../brand.js";
 import { api } from "../api.js";
 import { Link } from "../router.js";
 import { StatusPill, useSubmit } from "../ui.js";
@@ -7,6 +8,7 @@ type Target = { id: string; number: number; title: string; status: string };
 
 /** Where the link in an alert lands. Opening it only shows the incident: mail scanners open links too. */
 export function AckPage({ token, signedIn }: { token: string; signedIn: boolean }) {
+  const brand = useBranding();
   const [inc, setInc] = useState<Target | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -21,8 +23,8 @@ export function AckPage({ token, signedIn }: { token: string; signedIn: boolean 
     <div className="center">
       <div className="card">
         <div className="brand">
-          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
-          Watchkeeper
+          <img src={logoOf(brand)} alt="" />
+          {brand.name}
         </div>
         {err && <div className="form-error">{err}</div>}
         {inc && (

@@ -74,7 +74,7 @@ export function registerAuth(
       csrf: s?.csrf ?? null,
       setupNeeded: await setupNeeded(),
       sso: opts.oidc ? { name: opts.oidc.name, start: "/api/sso/start" } : null,
-      name: engine.settings.name,
+      name: engine.branding.name,
     };
   });
 

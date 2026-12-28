@@ -66,7 +66,7 @@ export async function buildApp(o: AppOptions) {
     createNotifier({
       smtpUrl: config.smtpUrl,
       smtpFrom: config.smtpFrom,
-      appName: () => engineRef?.settings.name ?? "Watchkeeper",
+      appName: () => engineRef?.branding.name ?? config.branding.name ?? "Watchkeeper",
       fetch: o.fetch,
       atrium: o.atriumNotify,
     });
@@ -75,6 +75,7 @@ export async function buildApp(o: AppOptions) {
     checker: o.checker ?? runCheck,
     notifier,
     publicUrl: config.publicUrl,
+    branding: config.branding,
     sign,
     onEvent: o.onEvent,
   });
@@ -136,7 +137,8 @@ export async function buildApp(o: AppOptions) {
     });
     reply.code(res.status);
     for (const [k, v] of Object.entries(res.headers ?? {})) reply.header(k, v);
-    if (res.type) return reply.type(res.type).send(res.body);
+    if (res.type)
+      return reply.type(res.type).send(res.body instanceof Uint8Array ? Buffer.from(res.body) : res.body);
     if (res.status === 204) return reply.send();
     return reply.send(res.body);
   });

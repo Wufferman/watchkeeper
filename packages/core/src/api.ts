@@ -17,6 +17,7 @@ import {
   scheduleInput,
   SEVERITIES,
   settingsInput,
+  brandingPatch,
   userInput,
   type Incident,
   type Monitor,
@@ -183,7 +184,7 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
       };
     });
     return {
-      name: engine.settings.name,
+      name: engine.branding.name,
       counts,
       monitors: list,
       incidents: incidents.map((i) => incidentSummary(i, users)),
@@ -1047,6 +1048,34 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
       throw new HttpError(400, `defaultPolicyId: there is no policy ${s.defaultPolicyId}`);
     return engine.saveSettings(s);
   });
+  // White label: read without signing in (the sign-in and public pages use it), changed by administrators.
+  on("GET", "/api/branding", async () => engine.branding);
+  /** The logo as an image, for a place that wants a URL (Atrium's sidebar); Watchkeeper's mark when there is none. */
+  on("GET", "/api/branding/logo", async (req) => {
+    const b = engine.branding;
+    const url = (req.query.get("theme") === "dark" && b.logoDark) || b.logo;
+    const m = url && /^data:([^;]+);base64,(.*)$/.exec(url);
+    if (!m) return { status: 302, body: null, headers: { location: "../../favicon.svg" } };
+    return {
+      status: 200,
+      type: m[1]!,
+      body: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)),
+      headers: {
+        "cache-control": "no-cache",
+        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+      },
+    };
+  });
+  on("PUT", "/api/branding", async (req) => {
+    need(req, "admin");
+    if (engine.branding.locked)
+      throw new HttpError(
+        403,
+        "The branding is set by this installation (BRAND_LOCKED) and cannot be changed here",
+      );
+    const { reset, ...patch } = parse(brandingPatch, req.body, "branding");
+    return engine.saveBranding(reset ? null : patch);
+  });
   on("GET", "/api/discovery", async (req) => {
     need(req, "admin");
     if (!host.discover) return { available: false, proposals: [] };
@@ -1101,7 +1130,7 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
     "/api/about",
     async (req) => (
       need(req, "viewer"),
-      { name: engine.settings.name, roles: ROLES, ...(host.about?.() ?? {}) }
+      { name: engine.branding.name, roles: ROLES, ...(host.about?.() ?? {}) }
     ),
   );
 

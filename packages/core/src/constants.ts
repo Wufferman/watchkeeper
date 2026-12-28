@@ -42,3 +42,34 @@ export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
 /** What a status page shows for an incident. */
 export const PUBLIC_STATUSES = ["investigating", "identified", "monitoring", "resolved"] as const;
 export type PublicStatus = (typeof PUBLIC_STATUSES)[number];
+
+/**
+ * White label: the name, tagline, colour and logo people see. An administrator sets them in Settings → Branding;
+ * an installation can set defaults (BRAND_* on the server, VITE_BRAND_* for the static demo) and lock them.
+ */
+export interface Branding {
+  name: string;
+  /** Under the name on the sign-in page. */
+  tagline: string;
+  /** #rrggbb. Buttons, the chosen tab, links, focus rings: the shades for each theme are derived from it. */
+  accent: string;
+  /** data: URL (PNG, SVG, JPEG or WebP), or null for Watchkeeper's mark. */
+  logo: string | null;
+  /** For the dark theme, when the logo needs a light version. */
+  logoDark: string | null;
+  /** Hides "Powered by Watchkeeper" on the sign-in and public status pages. */
+  hidePoweredBy: boolean;
+}
+export const DEFAULT_BRANDING: Branding = {
+  name: "Watchkeeper",
+  tagline: "Uptime, on-call and status pages",
+  accent: "#f2a93b",
+  logo: null,
+  logoDark: null,
+  hidePoweredBy: false,
+};
+export const MAX_LOGO_BYTES = 256 * 1024;
+/** What the installation decides: defaults, and whether administrators may change them. */
+export type BrandingDefaults = Partial<Branding> & { locked?: boolean };
+/** Branding as the app uses it: what is in force, and whether it can be changed here. */
+export type BrandingView = Branding & { locked: boolean; customised: boolean };

@@ -346,3 +346,69 @@ describe("API", () => {
     expect(report.monitors.find((m) => m.name === "api")!.percent).toBeLessThan(100);
   });
 });
+
+describe("branding", () => {
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  const make = async (branding?: ConstructorParameters<typeof Engine>[0]["branding"]) => {
+    const store = new MemoryStore();
+    const engine = new Engine({
+      store,
+      publicUrl: "https://wk.example.com",
+      sign: (d) => d,
+      checker: async () => ({ ok: true, latencyMs: 1, message: "ok" }),
+      notifier: { send: async () => {} },
+      branding,
+    });
+    await engine.start();
+    const api = createApi(engine);
+    const call = (method: string, path: string, body?: unknown, user: User | null = admin) =>
+      api({ method, path, query: new URLSearchParams(path.split("?")[1] ?? ""), body, user });
+    return { store, engine, call };
+  };
+
+  it("takes saved over the installation's defaults over Watchkeeper's, and resets to the defaults", async () => {
+    const { call, engine, store } = await make({ name: "Acme Watch", accent: "#0b7285" });
+    expect((await call("GET", "/api/branding", undefined, null)).body).toMatchObject({
+      name: "Acme Watch",
+      accent: "#0b7285",
+      tagline: "Uptime, on-call and status pages",
+      customised: false,
+      locked: false,
+    });
+    const viewer = { ...admin, id: "v", role: "viewer" as const };
+    expect((await call("PUT", "/api/branding", { name: "x" }, viewer)).status).toBe(403);
+    const bad = await call("PUT", "/api/branding", { accent: "teal", logo: "data:text/html;base64,PGI+" });
+    expect(bad.status).toBe(400);
+    expect((bad.body as { issues: { path: string[] }[] }).issues.map((i) => i.path[0]).sort()).toEqual([
+      "accent",
+      "logo",
+    ]);
+    expect((await call("PUT", "/api/branding", { name: "Ops desk", logo: png })).body).toMatchObject({
+      name: "Ops desk",
+      accent: "#0b7285",
+      customised: true,
+    });
+    // Kept across a restart.
+    const again = new Engine({ ...(engine as unknown as { o: object }).o, store } as never);
+    await again.start();
+    expect(again.branding.name).toBe("Ops desk");
+    expect((await call("GET", "/api/overview")).body).toMatchObject({ name: "Ops desk" });
+
+    const logo = await call("GET", "/api/branding/logo", undefined, null);
+    expect(logo).toMatchObject({ status: 200, type: "image/png" });
+    expect([...(logo.body as Uint8Array).slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+
+    expect((await call("PUT", "/api/branding", { reset: true })).body).toMatchObject({
+      name: "Acme Watch",
+      logo: null,
+      customised: false,
+    });
+    expect((await call("GET", "/api/branding/logo", undefined, null)).status).toBe(302);
+  });
+
+  it("cannot be changed when the installation locks it", async () => {
+    const { call } = await make({ name: "Acme Watch", locked: true });
+    expect((await call("PUT", "/api/branding", { name: "Mine" })).status).toBe(403);
+    expect((await call("GET", "/api/branding")).body).toMatchObject({ name: "Acme Watch", locked: true });
+  });
+});

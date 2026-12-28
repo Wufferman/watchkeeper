@@ -390,7 +390,7 @@ async function seed(store: MemoryStore, now: number) {
   });
   await store.put("meta", {
     id: "settings",
-    value: { name: "Watchkeeper", defaultPolicyId: "default", retentionDays: 30, flapThreshold: 6 },
+    value: { defaultPolicyId: "default", retentionDays: 30, flapThreshold: 6 },
   });
 
   for (const s of SPECS) {
@@ -688,6 +688,14 @@ async function boot() {
     // Messages are "sent" by logging them; the engine writes the delivery log.
     notifier: { send: async () => {} },
     publicUrl: `${window.location.origin}${base}`,
+    // White label at build time: VITE_BRAND_* (see vite.config.ts), like BRAND_* on the server.
+    branding: {
+      name: import.meta.env.VITE_BRAND_NAME || undefined,
+      tagline: import.meta.env.VITE_BRAND_TAGLINE,
+      accent: import.meta.env.VITE_BRAND_ACCENT || undefined,
+      logo: import.meta.env.VITE_BRAND_LOGO || undefined,
+      locked: import.meta.env.VITE_BRAND_LOCKED === "true",
+    },
     sign: (data) => {
       let h = 2166136261;
       for (let i = 0; i < data.length; i++) h = Math.imul(h ^ data.charCodeAt(i), 16777619);
@@ -753,7 +761,7 @@ export async function handle(
   if (u.pathname === "/api/session")
     return {
       status: 200,
-      body: { user: me, csrf: "demo", setupNeeded: false, sso: null, name: engine.settings.name, demo: true },
+      body: { user: me, csrf: "demo", setupNeeded: false, sso: null, name: engine.branding.name, demo: true },
     };
   if (u.pathname === "/api/logout") return { status: 200, body: { ok: true } };
   const outage = u.pathname.match(/^\/api\/demo\/outage\/([^/]+)$/);

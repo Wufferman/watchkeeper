@@ -13,5 +13,6 @@
 | M8        | Reports and SLOs: error budgets, monthly report, Fathom evidence                                 | Done   |
 | M9        | UI analysis and optimization, for speed and usability                                            | Done   |
 | M10       | Its own look (night-watch console), menus on right-click and long press, palette, phone layouts  | Done   |
+| M11       | White label: name, tagline, accent, logos; Settings → Branding and `BRAND_*`                     | Done   |
 
 See [PLAN.md](PLAN.md) for the reasoning and [plans/](plans/) for each milestone's plan and outcome.

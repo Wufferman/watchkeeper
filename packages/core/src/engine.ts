@@ -1,5 +1,9 @@
 import {
+  DEFAULT_BRANDING,
   DEFAULT_SETTINGS,
+  type Branding,
+  type BrandingDefaults,
+  type BrandingView,
   monitorInput,
   type Channel,
   type CheckResult,
@@ -69,6 +73,8 @@ export interface EngineOptions {
   log?: (msg: string, err?: unknown) => void;
   /** Checks run at once at most. */
   concurrency?: number;
+  /** The installation's branding defaults, and whether administrators may change them. */
+  branding?: BrandingDefaults;
   newId?: () => string;
 }
 
@@ -91,6 +97,7 @@ export class Engine {
   private states = new Map<string, MonitorState>();
   private maintenance: Maintenance[] = [];
   private settingsValue: Settings = DEFAULT_SETTINGS;
+  private savedBranding: Partial<Branding> | null = null;
   private running = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
   private lastPrune = 0;
@@ -110,6 +117,7 @@ export class Engine {
       ...DEFAULT_SETTINGS,
       ...((await this.store.get("meta", "settings"))?.value as object),
     };
+    this.savedBranding = ((await this.store.get("meta", "branding"))?.value as Partial<Branding>) ?? null;
     this.maintenance = await this.store.all("maintenance");
     for (const m of await this.store.all("monitor")) this.monitors.set(m.id, m);
     for (const s of await this.store.all("state")) if (this.monitors.has(s.id)) this.states.set(s.id, s);
@@ -142,6 +150,18 @@ export class Engine {
 
   get settings() {
     return this.settingsValue;
+  }
+  /** Saved by an administrator, over the installation's defaults, over Watchkeeper's own; locked ignores saved. */
+  get branding(): BrandingView {
+    const { locked = false, ...defaults } = this.o.branding ?? {};
+    const saved = locked ? null : this.savedBranding;
+    return {
+      ...DEFAULT_BRANDING,
+      ...defined(defaults),
+      ...defined(saved ?? {}),
+      locked,
+      customised: !!saved,
+    };
   }
   listMonitors() {
     return [...this.monitors.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -1032,6 +1052,17 @@ export class Engine {
     });
   }
 
+  /** Changes some of the branding, or with null goes back to the installation's defaults. */
+  saveBranding(patch: Partial<Branding> | null) {
+    return this.lock(async () => {
+      if (this.o.branding?.locked) throw new Error("branding is locked by the installation");
+      this.savedBranding = patch ? { ...this.savedBranding, ...patch } : null;
+      if (this.savedBranding) await this.store.put("meta", { id: "branding", value: this.savedBranding });
+      else await this.store.remove("meta", "branding");
+      return this.branding;
+    });
+  }
+
   saveSettings(s: Settings) {
     return this.lock(async () => {
       this.settingsValue = s;
@@ -1044,7 +1075,7 @@ export class Engine {
   async test(to: { channel?: Channel; user?: User }) {
     const msg: Message = {
       kind: "test",
-      subject: `Test from ${this.settings.name}`,
+      subject: `Test from ${this.branding.name}`,
       text: "This is a test. If you can read it, Watchkeeper can reach you here.",
       severity: "info",
       url: this.link(""),
@@ -1104,3 +1135,6 @@ export function humanDuration(ms: number): string {
   if (h < 48) return `${h} h ${m % 60 ? `${m % 60} min` : ""}`.trim();
   return `${Math.round(h / 24)} days`;
 }
+
+const defined = <T extends object>(o: T): Partial<T> =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;

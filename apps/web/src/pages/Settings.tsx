@@ -1,4 +1,11 @@
 import { useState } from "react";
+import {
+  DEFAULT_BRANDING,
+  MAX_LOGO_BYTES,
+  type Branding,
+  type BrandingView,
+} from "@watchkeeper/core/constants";
+import { accentVars, setBranding, useBranding } from "../brand.js";
 import type { Delivery, Policy, Probe, Settings } from "@watchkeeper/core";
 import type { Ctx } from "../App.js";
 import { api, isDemo } from "../api.js";
@@ -9,6 +16,7 @@ import { act, ago, Dot, Empty, Field, Loading, toast, useData, useSubmit } from 
 
 const TABS = [
   ["general", "General"],
+  ["branding", "Branding"],
   ["discovery", "Discovery"],
   ["probes", "Probes"],
   ["deliveries", "Delivery log"],
@@ -29,6 +37,7 @@ export function SettingsPage({ ctx, tab }: { ctx: Ctx; tab: string }) {
         ))}
       </div>
       {tab === "general" && <General ctx={ctx} />}
+      {tab === "branding" && <BrandingTab ctx={ctx} />}
       {tab === "discovery" && <Discovery ctx={ctx} />}
       {tab === "probes" && <Probes ctx={ctx} />}
       {tab === "deliveries" && <Deliveries />}
@@ -62,9 +71,6 @@ function General({ ctx }: { ctx: Ctx }) {
         }}
       >
         {sub.general && <div className="form-error">{sub.general}</div>}
-        <Field label="Name" hint="Shown in the sidebar, the tab and alerts.">
-          <input value={v.name} onChange={(e) => set({ name: e.target.value })} disabled={!admin} />
-        </Field>
         <Field label="Default escalation policy" hint="For monitors without one of their own.">
           <select
             value={v.defaultPolicyId ?? ""}
@@ -499,6 +505,217 @@ function Deliveries() {
         <Empty title="Nothing sent yet" />
       )}
     </div>
+  );
+}
+
+/** White label: the name, tagline, colour and logos people see, with a preview in both themes. */
+function BrandingTab({ ctx }: { ctx: Ctx }) {
+  const saved = useBranding();
+  const [v, setV] = useState<Branding | null>(null);
+  const sub = useSubmit();
+  const b = v ?? saved;
+  const set = (p: Partial<Branding>) => setV({ ...b, ...p });
+  const edit = ctx.can("admin") && !saved.locked;
+  const save = (body: Partial<Branding> | { reset: true }) =>
+    sub
+      .run(() => api.put<BrandingView>("/api/branding", body))
+      .then((r) => {
+        if (!r) return;
+        setBranding(r);
+        setV(null);
+        toast("reset" in body ? "Back to the installation's branding" : "Branding saved");
+      });
+  return (
+    <div className="grid side">
+      <form
+        className="card"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const { name, tagline, accent, logo, logoDark, hidePoweredBy } = b;
+          void save({ name, tagline, accent, logo, logoDark, hidePoweredBy });
+        }}
+      >
+        {saved.locked && (
+          <div className="callout">
+            This installation sets its branding (<code>BRAND_LOCKED</code>), so it cannot be changed here.
+          </div>
+        )}
+        {!saved.locked && !ctx.can("admin") && (
+          <div className="callout">Only administrators can change the branding.</div>
+        )}
+        {sub.general && <div className="form-error">{sub.general}</div>}
+        <Field
+          label="Name"
+          hint="In the bar, the browser tab, sign-in, alerts and emails."
+          error={sub.field("name")}
+        >
+          <input
+            value={b.name}
+            maxLength={40}
+            onChange={(e) => set({ name: e.target.value })}
+            disabled={!edit}
+          />
+        </Field>
+        <Field
+          label="Tagline"
+          hint="Under the name on the sign-in page. Leave it empty for none."
+          error={sub.field("tagline")}
+        >
+          <input
+            value={b.tagline}
+            maxLength={80}
+            onChange={(e) => set({ tagline: e.target.value })}
+            disabled={!edit}
+          />
+        </Field>
+        <Field
+          label="Accent colour"
+          hint="Buttons, the chosen tab, links and focus. Each theme gets a shade of it that stays readable."
+          error={sub.field("accent")}
+        >
+          <span className="colour">
+            <input
+              type="color"
+              value={b.accent}
+              onChange={(e) => set({ accent: e.target.value })}
+              disabled={!edit}
+              aria-label="Pick the accent colour"
+            />
+            <input
+              className="mono"
+              value={b.accent}
+              onChange={(e) => set({ accent: e.target.value.trim() })}
+              pattern="#[0-9a-fA-F]{6}"
+              disabled={!edit}
+              aria-label="Accent colour as #rrggbb"
+            />
+          </span>
+        </Field>
+        <div className="row">
+          <LogoField
+            label="Logo"
+            hint="Square works best; also the browser tab's icon."
+            value={b.logo}
+            onChange={(logo) => set({ logo })}
+            disabled={!edit}
+            error={sub.field("logo")}
+          />
+          <LogoField
+            label="Logo for the dark theme"
+            hint="Optional: a light version, when the logo is dark."
+            value={b.logoDark}
+            onChange={(logoDark) => set({ logoDark })}
+            disabled={!edit}
+            error={sub.field("logoDark")}
+          />
+        </div>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={b.hidePoweredBy}
+            onChange={(e) => set({ hidePoweredBy: e.target.checked })}
+            disabled={!edit}
+          />
+          Hide the "Powered by" line on the sign-in and public status pages
+        </label>
+        {edit && (
+          <div className="form-actions">
+            <button className="btn primary" disabled={sub.busy || !v}>
+              Save
+            </button>
+            {v && (
+              <button type="button" className="btn" onClick={() => setV(null)}>
+                Undo changes
+              </button>
+            )}
+            {saved.customised && !v && (
+              <button type="button" className="btn" onClick={() => void save({ reset: true })}>
+                Reset to the installation's branding
+              </button>
+            )}
+          </div>
+        )}
+        <p className="faint small">
+          An installation can set these with <code>BRAND_NAME</code>, <code>BRAND_TAGLINE</code>,{" "}
+          <code>BRAND_ACCENT</code>, <code>BRAND_LOGO_FILE</code> and <code>BRAND_LOGO_DARK_FILE</code>, and
+          fix them with <code>BRAND_LOCKED=true</code>.
+        </p>
+      </form>
+      <div className="brand-previews" aria-label="Preview">
+        {(["dark", "light"] as const).map((t) => (
+          <div
+            key={t}
+            className="brand-preview"
+            data-theme={t}
+            style={accentVars(b.accent, t) as React.CSSProperties}
+          >
+            <div className="bp-bar">
+              <img
+                src={(t === "dark" && b.logoDark) || b.logo || `${import.meta.env.BASE_URL}favicon.svg`}
+                alt=""
+              />
+              <strong>{b.name || DEFAULT_BRANDING.name}</strong>
+              <span className="bp-tab on">Overview</span>
+              <span className="bp-tab">Incidents</span>
+            </div>
+            <div className="bp-body">
+              {b.tagline && <p className="muted small">{b.tagline}</p>}
+              <p className="small">
+                Checkout API is{" "}
+                <a href="#preview" onClick={(e) => e.preventDefault()}>
+                  down for 4 minutes
+                </a>
+                .
+              </p>
+              <span className="btn primary small">Acknowledge</span> <span className="btn small">Snooze</span>
+            </div>
+            <span className="bp-label">{t === "dark" ? "Dark theme" : "Light theme"}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LogoField(p: {
+  label: string;
+  hint: string;
+  value: string | null;
+  onChange: (v: string | null) => void;
+  disabled: boolean;
+  error?: string;
+}) {
+  return (
+    <Field label={p.label} hint={p.hint} error={p.error}>
+      <span className="logo-pick">
+        <span className="logo-box">
+          {p.value ? <img src={p.value} alt="" /> : <span className="faint small">None</span>}
+        </span>
+        {!p.disabled && (
+          <>
+            <input
+              type="file"
+              accept="image/png,image/svg+xml,image/jpeg,image/webp"
+              aria-label={`Choose ${p.label.toLowerCase()}`}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (!f) return;
+                if (f.size > MAX_LOGO_BYTES) return toast(`${f.name} is larger than 256 KB`, true);
+                const r = new FileReader();
+                r.onload = () => p.onChange(String(r.result));
+                r.readAsDataURL(f);
+              }}
+            />
+            {p.value && (
+              <button type="button" className="btn small" onClick={() => p.onChange(null)}>
+                Remove
+              </button>
+            )}
+          </>
+        )}
+      </span>
+    </Field>
   );
 }
 

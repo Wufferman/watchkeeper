@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { createServer as createTcp, type Server as TcpServer } from "node:net";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -350,5 +350,24 @@ describe("the server", () => {
         })
       ).statusCode,
     ).toBe(401);
+  });
+});
+
+describe("branding from the environment", () => {
+  it("reads BRAND_* and names a bad one", () => {
+    const dir = mkdtempSync(join(tmpdir(), "wk-brand-"));
+    const logo = join(dir, "logo.svg");
+    writeFileSync(logo, "<svg xmlns='http://www.w3.org/2000/svg'/>");
+    const c = loadConfig({
+      BRAND_NAME: "Acme Watch",
+      BRAND_ACCENT: "#0B7285",
+      BRAND_LOGO_FILE: logo,
+      BRAND_LOCKED: "1",
+    });
+    expect(c.branding).toMatchObject({ name: "Acme Watch", accent: "#0B7285", locked: true });
+    expect(c.branding.logo).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(loadConfig({}).branding).toMatchObject({ locked: false, name: undefined });
+    expect(() => loadConfig({ BRAND_ACCENT: "teal" })).toThrow(/BRAND_ACCENT/);
+    expect(() => loadConfig({ BRAND_LOGO_FILE: join(dir, "logo.gif") })).toThrow(/BRAND_LOGO_FILE/);
   });
 });

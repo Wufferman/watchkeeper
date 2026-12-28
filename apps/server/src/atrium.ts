@@ -40,11 +40,12 @@ export function watchkeeperManifest(config: Config, version: string) {
   return defineManifest({
     atrium: 1,
     id: SYSTEM_ID,
-    name: "Watchkeeper",
+    name: config.branding.name ?? "Watchkeeper",
     version,
     description: "Uptime checks, alerts, on-call, incidents and status pages.",
     baseUrl: config.publicUrl,
-    icon: "/favicon.svg",
+    // The branded logo, or Watchkeeper's mark when there is none.
+    icon: "/api/branding/logo",
     docs: "https://github.com/wufferman/watchkeeper",
     roles: [
       { id: "admin", label: { en: "Administrator", da: "Administrator" } },
@@ -194,7 +195,7 @@ export async function withAtrium(
     ...testing,
     mcp: {
       tools: (who) => mcpTools(() => engineRef!, who),
-      instructions: "Watchkeeper: uptime monitors and incidents.",
+      instructions: `${config.branding.name ?? "Watchkeeper"}: uptime monitors and incidents.`,
     },
   });
   // Sign-in through Atrium unless another provider is set.

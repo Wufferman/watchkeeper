@@ -2106,3 +2106,134 @@ tbody a:hover,
     min-width: 0;
   }
 }
+
+/* ── Branding (Settings) ─────────────────────────────────────────────────────────────────────────────────── */
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+.colour {
+  display: flex;
+  gap: 8px;
+}
+.colour input[type="color"] {
+  width: 46px;
+  flex: none;
+  cursor: pointer;
+}
+.colour input:not([type="color"]) {
+  width: 9em;
+}
+.logo-pick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.logo-pick input[type="file"] {
+  flex: 1 1 160px;
+  min-width: 0;
+  font-size: 12px;
+}
+.logo-box {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  /* A checkerboard, so a transparent logo shows its edges. */
+  background: repeating-conic-gradient(var(--panel-2) 0 25%, var(--panel) 0 50%) 0 0 / 10px 10px;
+}
+.logo-box img {
+  max-width: 36px;
+  max-height: 36px;
+}
+.brand-previews {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.brand-preview {
+  --panel: #171512;
+  --panel-2: #1f1c18;
+  --text: #ede7dd;
+  --muted: #a69d8f;
+  --line: #2a2621;
+  --line-strong: #3b352d;
+  position: relative;
+  color: var(--text);
+  background: #0f0e0c;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.brand-preview[data-theme="light"] {
+  --panel: #fffdf8;
+  --panel-2: #f3eee5;
+  --text: #1f1b16;
+  --muted: #675e52;
+  --line: #e5ded1;
+  --line-strong: #d2c8b8;
+  background: #f6f3ec;
+}
+.bp-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  height: 42px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.bp-bar img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+.bp-bar strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: auto;
+}
+.bp-tab {
+  font-size: 12px;
+  color: var(--muted);
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+}
+.bp-tab.on {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.bp-body {
+  padding: 14px 12px 30px;
+}
+.bp-body a {
+  color: var(--accent-text);
+}
+.bp-label {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  font: 11px var(--mono);
+  color: var(--muted);
+}
+.center .tagline {
+  margin: -6px 0 14px;
+}
+.center .powered {
+  text-align: center;
+  margin: 14px 0 0;
+}
+@media (max-width: 480px) {
+  .bp-tab:not(.on) {
+    display: none;
+  }
+}

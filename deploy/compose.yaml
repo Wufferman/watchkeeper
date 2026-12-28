@@ -13,6 +13,9 @@ services:
       SMTP_FROM: ${SMTP_FROM:-Watchkeeper <watchkeeper@example.com>}
       # PostgreSQL instead of SQLite (optional): postgres://watchkeeper:secret@db/watchkeeper
       DATABASE_URL: ${DATABASE_URL:-}
+      # White label (optional): your name and colour; a logo goes in with BRAND_LOGO_FILE and a mounted file.
+      BRAND_NAME: ${BRAND_NAME:-}
+      BRAND_ACCENT: ${BRAND_ACCENT:-}
     volumes: ["watchkeeper-data:/data"]
 
   # A probe in another place (optional): create it in Settings → Probes and paste its token here.

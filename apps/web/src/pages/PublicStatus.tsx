@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useBranding } from "../brand.js";
 import { api, isDemo } from "../api.js";
 import { Link } from "../router.js";
 import type { PublicPage } from "../types.js";
@@ -26,6 +27,7 @@ const dot = (s: string) =>
 export function PublicStatusPage({ slug }: { slug: string }) {
   const { data, error } = useData(() => api.quiet<PublicPage>(`/api/public/pages/${slug}`), [slug], 30_000);
   const [open, setOpen] = useState<string | null>(null);
+  const brand = useBranding();
   useEffect(() => {
     if (data) document.title = `${data.page.title}: ${OVERALL[data.overall]}`;
   }, [data]);
@@ -149,7 +151,7 @@ export function PublicStatusPage({ slug }: { slug: string }) {
             ) : (
               <a href={`/api/public/pages/${slug}/feed.xml`}>Atom feed</a>
             )}
-            <div>Powered by Watchkeeper</div>
+            {!brand.hidePoweredBy && <div>Powered by {brand.name}</div>}
           </div>
         </div>
       </div>

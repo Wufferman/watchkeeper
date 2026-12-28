@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { api } from "../api.js";
 import type { Session } from "../types.js";
+import { logoOf, useBranding } from "../brand.js";
 import { Field, useSubmit } from "../ui.js";
-
-const base = import.meta.env.BASE_URL;
 
 /** Sign-in, or creating the first administrator. */
 export function SignIn({ session, onDone }: { session: Session; onDone: () => void }) {
   const setup = session.setupNeeded;
+  const brand = useBranding();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,11 +29,16 @@ export function SignIn({ session, onDone }: { session: Session; onDone: () => vo
     <div className="center">
       <form className="card" onSubmit={(e) => void submit(e)}>
         <div className="brand">
-          <img src={`${base}favicon.svg`} alt="" />
-          {session.name}
+          <img src={logoOf(brand)} alt="" />
+          {brand.name}
         </div>
+        {brand.tagline && <p className="tagline muted small">{brand.tagline}</p>}
         <h2>{setup ? "Create the administrator account" : "Sign in"}</h2>
-        {setup && <p className="muted small">This is a new Watchkeeper. The first account administers it.</p>}
+        {setup && (
+          <p className="muted small">
+            This is a new installation of {brand.name}. The first account administers it.
+          </p>
+        )}
         {(s.general || error) && <div className="form-error">{s.general ?? error}</div>}
         {session.sso && !setup && (
           <>
@@ -85,6 +90,9 @@ export function SignIn({ session, onDone }: { session: Session; onDone: () => vo
         >
           {setup ? "Create and sign in" : "Sign in"}
         </button>
+        {!brand.hidePoweredBy && brand.name !== "Watchkeeper" && (
+          <p className="powered faint small">Powered by Watchkeeper</p>
+        )}
       </form>
     </div>
   );
