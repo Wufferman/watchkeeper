@@ -1,8 +1,8 @@
 import { lookup } from "node:dns/promises";
 import net from "node:net";
-import type { Transporter } from "nodemailer";
 import type { Message, Notifier, Recipient } from "@watchkeeper/core";
 import { USER_AGENT } from "./checks.js";
+import { mailServer, sendMail } from "./mail.js";
 
 export interface NotifierOptions {
   smtpUrl?: string;
@@ -58,7 +58,6 @@ export async function assertPublicUrl(url: string) {
 
 export function createNotifier(o: NotifierOptions): Notifier {
   const f = o.fetch ?? fetch;
-  let mail: Transporter | null = null;
 
   const post = async (url: string, body: unknown, headers: Record<string, string> = {}) => {
     const res = await f(url, {
@@ -80,8 +79,6 @@ export function createNotifier(o: NotifierOptions): Notifier {
     extra: { ackUrl?: string; unsubscribeUrl?: string } = {},
   ) => {
     if (!o.smtpUrl) throw new Error("Email is not set up: set SMTP_URL (and SMTP_FROM)");
-    // Loaded on the first mail: most installs never send one.
-    mail ??= (await import("nodemailer")).default.createTransport(o.smtpUrl);
     const lines = [
       msg.text,
       "",
@@ -89,8 +86,8 @@ export function createNotifier(o: NotifierOptions): Notifier {
       extra.ackUrl ? `Acknowledge: ${extra.ackUrl}` : "",
       extra.unsubscribeUrl ? `\nUnsubscribe: ${extra.unsubscribeUrl}` : "",
     ].filter((l, i) => l || i === 1);
-    await mail.sendMail({
-      from: o.smtpFrom ?? `${o.appName()} <watchkeeper@localhost>`,
+    await sendMail(mailServer(o.smtpUrl), {
+      from: o.smtpFrom ?? `"${o.appName().replace(/["\\]/g, "")}" <watchkeeper@localhost>`,
       to,
       subject: `${ICON[msg.kind] ?? ""} ${msg.subject}`.trim(),
       text: lines.join("\n"),

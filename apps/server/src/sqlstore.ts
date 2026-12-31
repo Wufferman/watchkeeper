@@ -4,7 +4,6 @@
  */
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import SQLite from "better-sqlite3";
 import { Kysely, PostgresDialect, SqliteDialect, sql, type Generated } from "kysely";
 import { Migrator, type Migration } from "kysely/migration";
 import type pgTypes from "pg";
@@ -16,6 +15,7 @@ import {
   type Rollup,
   type Store,
 } from "@watchkeeper/core";
+import { openSqlite } from "./sqlite.js";
 
 // PostgreSQL's bigint arrives as a string by default; these fit in a JS number.
 /** Loaded only for PostgreSQL: a SQLite install never pays for the driver's memory. */
@@ -103,11 +103,7 @@ export async function openStore(url: string): Promise<SqlStore> {
   } else {
     const file = url.replace(/^sqlite:/, "");
     if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
-    const sqlite = new SQLite(file);
-    sqlite.pragma("journal_mode = WAL");
-    sqlite.pragma("synchronous = NORMAL");
-    sqlite.pragma("busy_timeout = 5000");
-    db = new Kysely<Tables>({ dialect: new SqliteDialect({ database: sqlite }) });
+    db = new Kysely<Tables>({ dialect: new SqliteDialect({ database: openSqlite(file) }) });
   }
   const { error } = await new Migrator({
     db,

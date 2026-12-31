@@ -3,18 +3,16 @@
  * and sign-in through an OpenID Connect provider (code flow with PKCE, state and nonce), Atrium included.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { hash, verify } from "@node-rs/argon2";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { z } from "zod";
 import { ROLES, sameString, type Engine, type Role, type User } from "@watchkeeper/core";
 import type { Config, OidcConfig } from "./config.js";
+import { hashPassword, verifyPassword } from "./password.js";
 
 const SESSION_DAYS = 14;
 const b64 = (b: Buffer) => b.toString("base64url");
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
-
-export const hashPassword = (pw: string) => hash(pw, { memoryCost: 19_456, timeCost: 2, parallelism: 1 });
 
 export interface Auth {
   userOf(req: FastifyRequest): Promise<{ user: User; csrf: string } | null>;
@@ -120,7 +118,7 @@ export function registerAuth(
       const u = (await store.all("user")).find((x) => x.email.toLowerCase() === b.data.email.toLowerCase());
       // The same answer and about the same time whether or not the account exists.
       const ok = u?.passwordHash
-        ? await verify(u.passwordHash, b.data.password).catch(() => false)
+        ? await verifyPassword(u.passwordHash, b.data.password)
         : (await hashPassword(b.data.password), false);
       if (!u || !ok) return reply.code(401).send({ error: "The email address or password is wrong" });
       const csrf = await startSession(reply, u.id);
@@ -151,10 +149,7 @@ export function registerAuth(
         .safeParse(req.body);
       if (!b.success)
         return reply.code(400).send({ error: "The new password is not valid", issues: b.error.issues });
-      if (
-        s.user.passwordHash &&
-        !(await verify(s.user.passwordHash, b.data.current ?? "").catch(() => false))
-      )
+      if (s.user.passwordHash && !(await verifyPassword(s.user.passwordHash, b.data.current ?? "")))
         return reply.code(403).send({ error: "The current password is wrong" });
       await store.put("user", { ...s.user, passwordHash: await hashPassword(b.data.password) });
       return { ok: true };

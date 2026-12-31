@@ -1,10 +1,18 @@
 packages:
   - "apps/*"
   - "packages/*"
+# The only packages that may run a script when installed.
 onlyBuiltDependencies:
-  - "@node-rs/argon2"
-  - better-sqlite3
   - esbuild
 # @atrium/sdk is vendored (built from Wufferman/atrium); its @atrium/contract dependency comes from the same folder.
 overrides:
   "@atrium/contract": "file:vendor/atrium/atrium-contract-0.4.0.tgz"
+# Hijacked releases are mostly found within days: take none younger than a week. For an urgent security fix, list the
+# package under minimumReleaseAgeExclude.
+minimumReleaseAge: 10080
+# Refuse a release with weaker proof of who published it than the ones before.
+trustPolicy: no-downgrade
+# Dependencies of dependencies come from the registry only, never from a git repository or a web address.
+blockExoticSubdeps: true
+# An install script that is not allowed above fails the install, rather than being skipped with a warning.
+strictDepBuilds: true

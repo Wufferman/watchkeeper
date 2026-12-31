@@ -7,3 +7,5 @@
   Docker image.
 - Atrium: manifest, sign-in, MCP tools, events, `uptime.status@1`, discovery over `inventory.services@1` and incident
   records over `incident.create@1`.
+- Fewer dependencies: 69 packages in the image instead of 146. SQLite and Argon2id come from Node, and email, cookies,
+  security headers, rate limits and serving files are our own code. Existing databases and passwords keep working.

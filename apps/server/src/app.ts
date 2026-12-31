@@ -1,10 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import cookie from "@fastify/cookie";
-import helmet from "@fastify/helmet";
-import rateLimit from "@fastify/rate-limit";
-import staticFiles from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import {
   createApi,
@@ -16,11 +12,13 @@ import {
   type Message,
   type Notifier,
 } from "@watchkeeper/core";
-import { hashPassword, registerAuth } from "./auth.js";
+import { registerAuth } from "./auth.js";
 import { runCheck } from "./checks.js";
 import type { Config } from "./config.js";
 import { createNotifier } from "./notifier.js";
+import { hashPassword } from "./password.js";
 import type { SqlStore } from "./sqlstore.js";
+import { cacheAssets, cookies, rateLimits, securityHeaders, staticFiles } from "./web.js";
 
 export const VERSION = "0.1.0";
 
@@ -83,27 +81,26 @@ export async function buildApp(o: AppOptions) {
   await engine.start();
 
   const app = Fastify({ logger: o.logger ?? false, trustProxy: true, bodyLimit: 1024 * 1024 });
-  await app.register(cookie);
-  await app.register(rateLimit, { global: false });
-  await app.register(helmet, {
-    contentSecurityPolicy: {
-      directives: {
-        defaultSrc: ["'self'"],
-        imgSrc: ["'self'", "data:", "https:"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        scriptSrc: ["'self'"],
-        connectSrc: ["'self'"],
-        frameAncestors: ["'self'", ...(o.frameAncestors ?? [])],
-        // Only over https: on a plain-http address (a LAN install) it would break every script and style.
-        upgradeInsecureRequests: config.publicUrl.startsWith("https:") ? [] : null,
-      },
+  cookies(app);
+  rateLimits(app);
+  securityHeaders(app, {
+    csp: {
+      "default-src": ["'self'"],
+      "script-src": ["'self'"],
+      "script-src-attr": ["'none'"],
+      "style-src": ["'self'", "'unsafe-inline'"],
+      "img-src": ["'self'", "data:", "https:"],
+      "font-src": ["'self'", "https:", "data:"],
+      "connect-src": ["'self'"],
+      // Atrium shows Watchkeeper in a frame.
+      "frame-ancestors": ["'self'", ...(o.frameAncestors ?? [])],
+      "form-action": ["'self'"],
+      "object-src": ["'none'"],
+      "base-uri": ["'self'"],
+      // Only over https: on a plain-http address (a LAN install) it would break every script and style.
+      ...(config.publicUrl.startsWith("https:") ? { "upgrade-insecure-requests": [] } : {}),
     },
-    crossOriginEmbedderPolicy: false,
-    // Atrium shows Watchkeeper in a frame; frame-ancestors above decides who may.
-    frameguard: false,
-    // No HSTS: the reverse proxy in front decides about HTTPS. Sent from here it pins the host to HTTPS in
-    // every browser for a year, and a host that later serves plain http (or another port) becomes unreachable.
-    strictTransportSecurity: false,
+    frame: null,
   });
   // Heartbeats may post plain text (a cron job's output).
   app.addContentTypeParser("text/plain", { parseAs: "string", bodyLimit: 64 * 1024 }, (_req, body, done) =>
@@ -147,12 +144,7 @@ export async function buildApp(o: AppOptions) {
   });
 
   if (config.webDist && existsSync(config.webDist)) {
-    await app.register(staticFiles, {
-      root: config.webDist,
-      wildcard: false,
-      preCompressed: true,
-      maxAge: "1h",
-    });
+    staticFiles(app, config.webDist, cacheAssets);
     const index = readFileSync(join(config.webDist, "index.html"), "utf8");
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith("/api/") || req.method !== "GET")
