@@ -9,3 +9,5 @@
   records over `incident.create@1`.
 - Fewer dependencies: 69 packages in the image instead of 146. SQLite and Argon2id come from Node, and email, cookies,
   security headers, rate limits and serving files are our own code. Existing databases and passwords keep working.
+- The caller's address, used for rate limits, can no longer be forged through a proxy that appends to
+  `X-Forwarded-For`: proxies on private networks are believed, and `TRUST_PROXY` names others.

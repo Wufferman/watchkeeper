@@ -13,6 +13,8 @@ services:
       SMTP_FROM: ${SMTP_FROM:-Watchkeeper <watchkeeper@example.com>}
       # PostgreSQL instead of SQLite (optional): postgres://watchkeeper:secret@db/watchkeeper
       DATABASE_URL: ${DATABASE_URL:-}
+      # Proxies on a private network are believed about a caller's address; name others here (optional): 203.0.113.7
+      TRUST_PROXY: ${TRUST_PROXY:-}
       # White label (optional): your name and colour; a logo goes in with BRAND_LOGO_FILE and a mounted file.
       BRAND_NAME: ${BRAND_NAME:-}
       BRAND_ACCENT: ${BRAND_ACCENT:-}

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { backupSettings, type BackupSettings } from "./backup.js";
 import { brandingInput, type BrandingDefaults } from "@watchkeeper/core";
+import { trustProxy } from "./web.js";
 
 export interface OidcConfig {
   name: string;
@@ -25,6 +26,8 @@ export interface Config {
   port: number;
   publicUrl: string;
   cookieSecure: boolean;
+  /** Proxies believed about who is calling (TRUST_PROXY); see trustProxy in web.ts. */
+  trustProxy: boolean | string;
   dataDir: string;
   database: string;
   /** Nightly copies of a SQLite database (WATCHKEEPER_BACKUP_HOUR, _KEEP, _DIR). */
@@ -132,6 +135,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     port,
     publicUrl,
     cookieSecure: bool(env.COOKIE_SECURE, publicUrl.startsWith("https:")),
+    trustProxy: trustProxy(env.TRUST_PROXY),
     dataDir,
     database: env.DATABASE_URL ?? `sqlite:${join(dataDir, "watchkeeper.db")}`,
     backups: backupSettings(env, "WATCHKEEPER_", join(dataDir, "backups")),

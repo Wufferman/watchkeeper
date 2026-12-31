@@ -80,7 +80,11 @@ export async function buildApp(o: AppOptions) {
   engineRef = engine;
   await engine.start();
 
-  const app = Fastify({ logger: o.logger ?? false, trustProxy: true, bodyLimit: 1024 * 1024 });
+  const app = Fastify({
+    logger: o.logger ?? false,
+    trustProxy: o.config.trustProxy,
+    bodyLimit: 1024 * 1024,
+  });
   cookies(app);
   rateLimits(app);
   securityHeaders(app, {
