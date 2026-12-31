@@ -33,15 +33,30 @@ docker run -d -p 4300:4300 -v watchkeeper:/data ghcr.io/wufferman/watchkeeper
 Open http://localhost:4300 and create the administrator account. [deploy/compose.yaml](deploy/compose.yaml) has the
 settings; the main ones:
 
-| Variable                                              | Default                 |                                                                                                                                                                                                                                                                                                                              |
-| ----------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WATCHKEEPER_URL`                                     | `http://localhost:4300` | The address people use, for links in alerts                                                                                                                                                                                                                                                                                  |
-| `DATABASE_URL`                                        | SQLite in `/data`       | Or `postgres://…`                                                                                                                                                                                                                                                                                                            |
-| `WATCHKEEPER_BACKUP_HOUR`, `WATCHKEEPER_BACKUP_KEEP`  | `2`, `7`                | SQLite is copied every night at this hour (server time; `off` to stop), and this many copies are kept, in `backups` next to the database or in `WATCHKEEPER_BACKUP_DIR`. To restore, stop Watchkeeper and put a copy in place of `watchkeeper.db` (and remove `watchkeeper.db-wal` and `-shm`). For PostgreSQL use `pg_dump` |
-| `SMTP_URL`, `SMTP_FROM`                               |                         | For email alerts                                                                                                                                                                                                                                                                                                             |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` |                         | Single sign-on; `OIDC_ROLE_CLAIM` and `OIDC_ROLE_MAP` map roles, `OIDC_SCOPES` (default `openid email profile`) adds scopes such as `roles`. Email, name and roles may come in the ID token or from userinfo                                                                                                                 |
-| `ATRIUM_URL`, `ATRIUM_CONNECT_TOKEN`                  |                         | Join an Atrium ([docs/ATRIUM.md](docs/ATRIUM.md))                                                                                                                                                                                                                                                                            |
-| `BRAND_NAME`, `BRAND_TAGLINE`, `BRAND_ACCENT`         |                         | White label: defaults for Settings → Branding (below)                                                                                                                                                                                                                                                                        |
+| Variable                                              | Default                 |                                                                                                                                                                                                              |
+| ----------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `WATCHKEEPER_URL`                                     | `http://localhost:4300` | The address people use, for links in alerts                                                                                                                                                                  |
+| `DATABASE_URL`                                        | SQLite in `/data`       | Or `postgres://…`                                                                                                                                                                                            |
+| `WATCHKEEPER_BACKUP_HOUR`, `WATCHKEEPER_BACKUP_KEEP`  | `2`, `7`                | SQLite is backed up every night at this hour (server time; `off` to stop), and this many nights are kept, in `backups` next to the database or in `WATCHKEEPER_BACKUP_DIR` ([Backups](#backups))             |
+| `SMTP_URL`, `SMTP_FROM`                               |                         | For email alerts                                                                                                                                                                                             |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` |                         | Single sign-on; `OIDC_ROLE_CLAIM` and `OIDC_ROLE_MAP` map roles, `OIDC_SCOPES` (default `openid email profile`) adds scopes such as `roles`. Email, name and roles may come in the ID token or from userinfo |
+| `ATRIUM_URL`, `ATRIUM_CONNECT_TOKEN`                  |                         | Join an Atrium ([docs/ATRIUM.md](docs/ATRIUM.md))                                                                                                                                                            |
+| `BRAND_NAME`, `BRAND_TAGLINE`, `BRAND_ACCENT`         |                         | White label: defaults for Settings → Branding (below)                                                                                                                                                        |
+
+### Backups
+
+Backups take only the space of what changed since the earlier ones: each night is a list
+(`watchkeeper-nightly-2026-12-31.db.list`) of pieces in `watchkeeper-pieces`, and unchanged pieces are shared. Copy the whole
+folder when you copy backups elsewhere. To restore a night, put it together in the backups folder:
+
+```bash
+xargs cat < watchkeeper-nightly-2026-12-31.db.list | gunzip > restored.db
+```
+
+Then stop the server, put `restored.db` in place of `watchkeeper.db`, remove `watchkeeper.db-wal` and `watchkeeper.db-shm` if they are there, make
+sure the file belongs to the user the server runs as, and start it again.
+
+For PostgreSQL use `pg_dump`.
 
 ### White label
 
