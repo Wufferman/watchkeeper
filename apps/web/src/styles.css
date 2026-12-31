@@ -2249,3 +2249,11 @@ select.inline {
   font: inherit;
   color: var(--text);
 }
+@media (max-width: 700px) {
+  .stats:has(.words) {
+    grid-template-columns: 1fr 1fr;
+  }
+  .stat.words {
+    grid-column: 1 / -1;
+  }
+}

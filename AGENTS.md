@@ -25,3 +25,14 @@ status pages. Read `docs/PLAN.md` and the ADRs in `docs/adr/` first.
 - `pnpm install`, `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`
 - `pnpm dev` runs the server (port 4300) and `pnpm dev:web` the web app (port 5173, proxied to the server).
 - `pnpm --filter @watchkeeper/web build:demo` builds the GitHub Pages demo into `apps/web/dist-demo`.
+
+## User interface
+
+The same rules hold in Atrium, Fathom, archlens and Watchkeeper:
+
+- One main button per page. Rarer actions go in a "⋯" menu, choices that belong together (exports, views) in one menu.
+- A menu shows areas, and pages that belong together are tabs of each other.
+- Mark the exception, not the rule: nothing that would repeat on nearly every row, no empty fields, no "all is well"
+  more than once.
+- Say it in words ("56 minutes over the allowed downtime"). Ids, codes and exact names go under a details fold.
+- A status has one word and one colour everywhere: up is green, degraded amber, down red, paused or unknown grey.
