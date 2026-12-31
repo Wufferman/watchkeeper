@@ -11,3 +11,5 @@
   security headers, rate limits and serving files are our own code. Existing databases and passwords keep working.
 - The caller's address, used for rate limits, can no longer be forged through a proxy that appends to
   `X-Forwarded-For`: proxies on private networks are believed, and `TRUST_PROXY` names others.
+- A calmer interface: the overview has one status line and lists problems first; a monitor shows one uptime figure for
+  the period you pick, and its error budget as a sentence ("56 minutes over the allowed downtime").

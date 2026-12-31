@@ -208,13 +208,6 @@ kbd {
   background: var(--panel-2);
   color: var(--text);
 }
-.watch button.zero {
-  color: var(--faint);
-}
-.watch button.zero .dot {
-  opacity: 0.35;
-  animation: none;
-}
 .watch .lbl {
   font-weight: 500;
   color: var(--faint);
@@ -2236,4 +2229,23 @@ tbody a:hover,
   .bp-tab:not(.on) {
     display: none;
   }
+}
+
+/* A sentence in a figure's place, and a choice inside its label. */
+.stat.words .value {
+  font: 600 17px/1.4 var(--sans, inherit);
+  letter-spacing: 0;
+}
+.stat.words .label,
+.stat .label select {
+  text-transform: none;
+  letter-spacing: 0;
+}
+select.inline {
+  width: auto;
+  padding: 0 18px 0 4px;
+  min-height: 0;
+  height: 22px;
+  font: inherit;
+  color: var(--text);
 }

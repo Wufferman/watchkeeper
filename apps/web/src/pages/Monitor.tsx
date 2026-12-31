@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { MONITOR_TYPE_LABELS } from "@watchkeeper/core/constants";
 import type { Ctx } from "../App.js";
-import { api, isDemo } from "../api.js";
+import { api } from "../api.js";
 import { monitorActs, monitorMenu } from "../actions.js";
 import { copy, menuFor, More, useKeys } from "../menu.js";
 import { Link, navigate } from "../router.js";
 import type { MonitorDetail } from "../types.js";
 import {
-  act,
   ago,
+  allowance,
+  inWords,
   Icon,
   DayBars,
   Dot,
@@ -22,10 +23,17 @@ import {
   useData,
 } from "../ui.js";
 
+const PERIODS = {
+  "24h": "last 24 hours",
+  "7d": "last 7 days",
+  "30d": "last 30 days",
+  "90d": "last 90 days",
+} as const;
 const RANGES = ["1h", "24h", "7d", "30d"] as const;
 
 export function MonitorPage({ ctx, id }: { ctx: Ctx; id: string }) {
   const [range, setRange] = useState<(typeof RANGES)[number]>("24h");
+  const [period, setPeriod] = useState<keyof typeof PERIODS>("30d");
   const { data, error, reload } = useData(
     () => api.quiet<MonitorDetail>(`/api/monitors/${id}?range=${range}`),
     [id, range],
@@ -64,28 +72,14 @@ export function MonitorPage({ ctx, id }: { ctx: Ctx; id: string }) {
               Check now
             </button>
           )}
-          {isDemo && !m.paused && (
+          {a.canPause && m.paused && (
             <button
               className="btn"
-              onClick={() =>
-                void act(
-                  () => api.post(`/api/demo/outage/${id}`),
-                  s.status === "down" ? "Recovering" : "Breaking it: watch the incident open",
-                ).then(reload)
-              }
-            >
-              <Icon name="bolt" />
-              {s.status === "down" ? "End the outage" : "Simulate an outage"}
-            </button>
-          )}
-          {a.canPause && (
-            <button
-              className="btn"
-              data-tip={m.paused ? "Start checking again  (P)" : "Stop checking: no alerts while paused  (P)"}
+              data-tip="Start checking again  (P)"
               onClick={() => void a.pause().then(reload)}
             >
-              <Icon name={m.paused ? "play" : "pause"} />
-              {m.paused ? "Resume" : "Pause"}
+              <Icon name="play" />
+              Resume
             </button>
           )}
           {a.canEdit && (
@@ -122,26 +116,36 @@ export function MonitorPage({ ctx, id }: { ctx: Ctx; id: string }) {
       )}
 
       <div className="stats">
-        {(["24h", "7d", "30d", "90d"] as const).map((k) => (
-          <div className="stat" key={k}>
-            <div className="value">{pct(uptime[k].percent, 3)}</div>
-            <div className="label">Uptime, {k.replace("h", " hours").replace("d", " days")}</div>
+        <div className="stat">
+          <div className="value">{pct(uptime[period].percent, 3)}</div>
+          <div className="label">
+            Uptime,{" "}
+            <select
+              className="inline"
+              value={period}
+              onChange={(e) => setPeriod(e.target.value as keyof typeof PERIODS)}
+              aria-label="Uptime over"
+            >
+              {Object.entries(PERIODS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </div>
-        ))}
+        </div>
         <div className="stat">
           <div className="value">
-            {uptime["24h"].avgLatencyMs ?? "–"}
-            {uptime["24h"].avgLatencyMs !== null ? " ms" : ""}
+            {uptime[period].avgLatencyMs ?? "–"}
+            {uptime[period].avgLatencyMs !== null ? " ms" : ""}
           </div>
-          <div className="label">Average response, 24 hours</div>
+          <div className="label">Average response, {PERIODS[period]}</div>
         </div>
-        <div className={`stat ${slo.met === false ? "down" : slo.met ? "up" : ""}`}>
-          <div className="value">
-            {slo.budgetLeftSeconds >= 0
-              ? duration(slo.budgetLeftSeconds * 1000)
-              : `−${duration(-slo.budgetLeftSeconds * 1000)}`}
+        <div className={`stat words ${slo.met === false ? "down" : slo.met ? "up" : ""}`}>
+          <div className="value">{allowance(slo.budgetLeftSeconds)}</div>
+          <div className="label">
+            Goal: up {slo.target}% of the last 30 days, so {inWords(slo.budgetSeconds * 1000)} down at most
           </div>
-          <div className="label">Error budget left (SLO {slo.target}%, 30 days)</div>
         </div>
       </div>
 

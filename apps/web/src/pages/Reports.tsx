@@ -84,7 +84,7 @@ export function Reports() {
               <div className="value">
                 {data.sloMet}/{data.sloMet + data.sloMissed}
               </div>
-              <div className="label">Monitors meeting their SLO</div>
+              <div className="label">Monitors meeting their goal</div>
             </div>
             <div className="stat">
               <div className="value">{data.incidents.count}</div>
@@ -110,8 +110,8 @@ export function Reports() {
                   <tr>
                     <th>Monitor</th>
                     <th className="num">Uptime</th>
-                    <th className="num">SLO</th>
-                    <th className="num">Error budget left</th>
+                    <th className="num">Goal</th>
+                    <th className="num">Allowed downtime</th>
                     <th className="num hide-sm">Down</th>
                     <th className="num hide-sm">Incidents</th>
                     <th className="num hide-sm">Avg response</th>
@@ -170,9 +170,8 @@ export function Reports() {
                               }}
                             >
                               <span className="small">
-                                {m.slo.budgetLeftSeconds >= 0
-                                  ? duration(m.slo.budgetLeftSeconds * 1000)
-                                  : `−${duration(-m.slo.budgetLeftSeconds * 1000)}`}
+                                {duration(Math.abs(m.slo.budgetLeftSeconds) * 1000)}{" "}
+                                {m.slo.budgetLeftSeconds >= 0 ? "left" : "over"}
                               </span>
                               <span
                                 style={{
@@ -182,7 +181,7 @@ export function Reports() {
                                   borderRadius: 3,
                                   overflow: "hidden",
                                 }}
-                                data-tip={`${Math.round(used * 100)}% of the error budget used`}
+                                data-tip={`${Math.round(used * 100)}% of the allowed downtime used`}
                               >
                                 <span
                                   style={{

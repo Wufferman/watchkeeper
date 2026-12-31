@@ -43,10 +43,16 @@ export function monitorMenu(m: MonitorLike, ctx: Ctx, here = false): Items {
       to: `/incidents/${m.state.incidentId}`,
     },
     "-",
-    a.canCheck && { label: "Check now", icon: "refresh", onSelect: () => void a.check() },
+    a.canCheck && {
+      label: "Check now",
+      icon: "refresh",
+      hint: here ? "C" : undefined,
+      onSelect: () => void a.check(),
+    },
     a.canPause && {
       label: m.paused ? "Resume checks" : "Pause checks",
       icon: m.paused ? "play" : "pause",
+      hint: here ? "P" : undefined,
       onSelect: () => void a.pause(),
     },
     isDemo &&

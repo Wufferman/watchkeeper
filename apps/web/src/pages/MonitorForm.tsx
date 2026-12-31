@@ -380,7 +380,7 @@ export function MonitorForm({ ctx, id }: { ctx: Ctx; id?: string }) {
 
       <div className="card">
         <button type="button" className="link" onClick={() => setMore(!more)} aria-expanded={more}>
-          {more ? "Hide" : "Show"} more options: dependencies, escalation, locations, SLO
+          {more ? "Hide" : "Show"} more options: dependencies, escalation, locations, availability goal
         </button>
         {more && (
           <div style={{ marginTop: 14 }}>
@@ -418,7 +418,10 @@ export function MonitorForm({ ctx, id }: { ctx: Ctx; id?: string }) {
                   ))}
                 </select>
               </Field>
-              <Field label="Availability target (SLO)" hint="For reports and the error budget.">
+              <Field
+                label="Availability goal (SLO)"
+                hint="How much downtime is allowed; shown on the monitor and in reports."
+              >
                 <select value={f.sloTarget} onChange={(e) => set("sloTarget", Number(e.target.value))}>
                   {[99, 99.5, 99.9, 99.95, 99.99].map((t) => (
                     <option key={t} value={t}>

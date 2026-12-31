@@ -30,6 +30,23 @@ const FILTERS: [string, (s: MonitorStatus) => boolean, string][] = [
   ["Paused or in maintenance", (s) => s === "paused" || s === "maintenance", "paused"],
 ];
 
+/** Problems come first, under a heading of their own, whatever group they are in. */
+const PROBLEMS: MonitorStatus[] = ["down", "degraded"];
+const ATTENTION = "Needs attention";
+const rank = (s: MonitorStatus) => (PROBLEMS.includes(s) ? PROBLEMS.indexOf(s) : PROBLEMS.length);
+
+/** The page's one status line: what is wrong, else that nothing is. */
+function summary(counts: Overview["counts"], total: number): string {
+  const idle = counts.paused + counts.maintenance;
+  const rest = idle ? `; ${idle} paused or in maintenance` : "";
+  if (counts.down)
+    return `${counts.down} of ${total} monitors down${counts.degraded ? `, ${counts.degraded} degraded` : ""}${rest}`;
+  if (counts.degraded) return `Nothing is down; ${counts.degraded} of ${total} degraded${rest}`;
+  if (counts.up < total - idle)
+    return `Nothing is down; ${total - idle - counts.up} waiting for a first check${rest}`;
+  return `${total === 1 ? "The monitor is" : `All ${counts.up} monitors are`} up${rest}`;
+}
+
 export function OverviewPage({ ctx }: { ctx: Ctx }) {
   const { data, error } = useData(() => api.quiet<Overview>("/api/overview"), [], 10_000);
   const [q, setQ] = useState("");
@@ -51,14 +68,23 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
           !needle ||
           [m.name, m.target, m.group ?? "", ...m.tags].some((s) => s.toLowerCase().includes(needle)),
       )
-      .sort((a, b) => (a.group ?? "~").localeCompare(b.group ?? "~") || a.name.localeCompare(b.name));
+      .map((m) => ({
+        ...m,
+        heading: PROBLEMS.includes(m.state.status) ? ATTENTION : (m.group ?? "Ungrouped"),
+      }))
+      .sort(
+        (a, b) =>
+          rank(a.state.status) - rank(b.state.status) ||
+          (a.group ?? "~").localeCompare(b.group ?? "~") ||
+          a.name.localeCompare(b.name),
+      );
   }, [data, q, filter]);
 
   if (!data) return <Loading error={error} />;
   const { counts } = data;
   const total = data.monitors.length;
   const active = data.incidents.filter((i) => !i.mergedInto);
-  let lastGroup: string | null | undefined = undefined;
+  let lastGroup: string | undefined;
 
   return (
     <>
@@ -80,43 +106,12 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
 
-      {total > 0 &&
-        (counts.down ? (
-          <div className="callout down">
-            <Dot status="down" />
-            <strong>
-              {counts.down} of {total} monitor{total === 1 ? "" : "s"} down
-            </strong>
-          </div>
-        ) : (
-          <div className="callout ok">
-            <Dot status="up" />
-            <strong>{counts.degraded ? `All up; ${counts.degraded} degraded` : "Everything is up"}</strong>
-            <span className="muted small">Checked continuously; this page refreshes by itself.</span>
-          </div>
-        ))}
-
-      <div className="stats">
-        {(
-          [
-            ["Up", counts.up, "up", 3],
-            ["Degraded", counts.degraded, "degraded", 2],
-            ["Down", counts.down, "down", 1],
-            ["Paused or in maintenance", counts.paused + counts.maintenance, "", 4],
-          ] as const
-        ).map(([label, n, cls, f]) => (
-          <button
-            key={label}
-            className={`stat ${n ? cls : ""}`}
-            data-tip={filter === f ? "Show all monitors" : `Show only: ${label.toLowerCase()}`}
-            onClick={() => setFilter(filter === f ? 0 : f)}
-            aria-pressed={filter === f}
-          >
-            <div className="value">{n}</div>
-            <div className="label">{label}</div>
-          </button>
-        ))}
-      </div>
+      {total > 0 && (
+        <div className={`callout ${counts.down ? "down" : counts.degraded ? "maint" : "ok"}`}>
+          <Dot status={counts.down ? "down" : counts.degraded ? "degraded" : "up"} />
+          <strong>{summary(counts, total)}</strong>
+        </div>
+      )}
 
       <div className="grid side">
         <div className="card flush">
@@ -129,11 +124,22 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
               aria-label="Search monitors"
             />
             <div className="choices">
-              {FILTERS.map(([label], i) => (
-                <button key={label} className={filter === i ? "on" : ""} onClick={() => setFilter(i)}>
-                  {label}
-                </button>
-              ))}
+              {/* Only the states some monitor is in: a filter that would show nothing is no choice. */}
+              {FILTERS.map(([label, has], i) => {
+                const n = data.monitors.filter((m) => has(m.state.status)).length;
+                return (
+                  (n > 0 || i === 0 || filter === i) && (
+                    <button
+                      key={label}
+                      className={filter === i ? "on" : ""}
+                      aria-pressed={filter === i}
+                      onClick={() => setFilter(i)}
+                    >
+                      {label} {n}
+                    </button>
+                  )
+                );
+              })}
             </div>
           </div>
           {total === 0 ? (
@@ -163,12 +169,12 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
                 <tbody>
                   {rows.map((m) => {
                     const head =
-                      m.group !== lastGroup ? (
-                        <tr className="group-row" key={`g-${m.group}`}>
-                          <td colSpan={6}>{m.group ?? "Ungrouped"}</td>
+                      m.heading !== lastGroup ? (
+                        <tr className="group-row" key={`g-${m.heading}`}>
+                          <td colSpan={6}>{m.heading}</td>
                         </tr>
                       ) : null;
-                    lastGroup = m.group;
+                    lastGroup = m.heading;
                     return [
                       head,
                       <tr
@@ -235,25 +241,21 @@ export function OverviewPage({ ctx }: { ctx: Ctx }) {
         </div>
 
         <div className="stack">
-          <div className="card">
-            <div className="card-head">
-              <h2>Open incidents</h2>
-              <Link to="/incidents" className="small">
-                All
-              </Link>
-            </div>
-            {active.length ? (
+          {active.length > 0 && (
+            <div className="card">
+              <div className="card-head">
+                <h2>Open incidents</h2>
+                <Link to="/incidents" className="small">
+                  All
+                </Link>
+              </div>
               <div className="lines">
                 {active.map((i) => (
                   <IncidentCard key={i.id} i={i} ctx={ctx} />
                 ))}
               </div>
-            ) : (
-              <p className="muted" style={{ margin: 0 }}>
-                None: all quiet.
-              </p>
-            )}
-          </div>
+            </div>
+          )}
           <div className="card">
             <div className="card-head">
               <h2>On call now</h2>

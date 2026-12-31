@@ -31,6 +31,20 @@ export function duration(ms: number): string {
   return `${Math.floor(h / 24)}d${h % 24 ? ` ${h % 24}h` : ""}`;
 }
 
+/** A length of time in words, for sentences: "56 minutes", "2 hours". */
+export function inWords(ms: number): string {
+  const m = Math.floor(ms / 60_000);
+  const [n, unit] =
+    m < 1 ? [Math.round(ms / 1000), "second"] : m < 120 ? [m, "minute"] : [Math.floor(m / 60), "hour"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
+
+/** What is left of the downtime a target allows, as a sentence. */
+export const allowance = (leftSeconds: number): string =>
+  leftSeconds >= 0
+    ? `${inWords(leftSeconds * 1000)} of allowed downtime left`
+    : `${inWords(-leftSeconds * 1000)} over the allowed downtime`;
+
 export const pct = (p: number | null | undefined, digits = 2) =>
   p === null || p === undefined ? "–" : `${p >= 99.995 && digits >= 2 ? "100" : p.toFixed(digits)}%`;
 

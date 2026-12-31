@@ -227,20 +227,22 @@ function Shell({ me, path, onSignOut }: { me: Me; path: string; onSignOut: () =>
             <img src={logoOf(brand)} alt="" />
             <span>{name}</span>
           </Link>
-          {watch && (
+          {/* The overview says it itself. */}
+          {watch && path !== "/" && (
             <div className="watch" role="group" aria-label="Monitors by status">
-              {strip.map(([k, label, status]) => (
-                <button
-                  key={k}
-                  className={watch[k] ? "" : "zero"}
-                  data-tip={`Show the monitors that are ${label}`}
-                  onClick={() => navigate(`/?status=${status}`)}
-                >
-                  <Dot status={status} title={`${watch[k]} ${label}`} />
-                  {watch[k]}
-                  <span className="lbl">{label}</span>
-                </button>
-              ))}
+              {strip
+                .filter(([k]) => (k === "up" ? !watch.down && !watch.degraded : watch[k]))
+                .map(([k, label, status]) => (
+                  <button
+                    key={k}
+                    data-tip={`Show the monitors that are ${label}`}
+                    onClick={() => navigate(`/?status=${status}`)}
+                  >
+                    <Dot status={status} title={`${watch[k]} ${label}`} />
+                    {watch[k]}
+                    <span className="lbl">{label}</span>
+                  </button>
+                ))}
             </div>
           )}
           <div className="grow" />
