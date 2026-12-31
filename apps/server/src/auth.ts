@@ -27,6 +27,20 @@ export function registerAuth(
 ): Auth {
   const store = engine.store;
   const cookie = config.cookieSecure ? "__Host-wk_session" : "wk_session";
+  // Per-account limit on sign-in, so rotating X-Forwarded-For (which the per-address limit keys on behind a trusted
+  // proxy) cannot turn into unlimited password guesses against one account.
+  const loginTries = new Map<string, { n: number; until: number }>();
+  const tooManyLogins = (email: string) => {
+    const now = Date.now();
+    const e = loginTries.get(email.toLowerCase());
+    if (!e || e.until < now) {
+      if (loginTries.size > 10_000) for (const [k, v] of loginTries) if (v.until < now) loginTries.delete(k);
+      loginTries.set(email.toLowerCase(), { n: 1, until: now + 900_000 });
+      return false;
+    }
+    e.n++;
+    return e.n > 10;
+  };
 
   async function startSession(reply: FastifyReply, userId: string) {
     const token = b64(randomBytes(32));
@@ -115,12 +129,18 @@ export function registerAuth(
     async (req, reply) => {
       const b = credentials.safeParse(req.body);
       if (!b.success) return reply.code(400).send({ error: "Give an email address and a password" });
+      if (tooManyLogins(b.data.email))
+        return reply
+          .code(429)
+          .header("retry-after", "900")
+          .send({ error: "Too many sign-in attempts for this account. Try again in 15 minutes." });
       const u = (await store.all("user")).find((x) => x.email.toLowerCase() === b.data.email.toLowerCase());
       // The same answer and about the same time whether or not the account exists.
       const ok = u?.passwordHash
         ? await verifyPassword(u.passwordHash, b.data.password)
         : (await hashPassword(b.data.password), false);
       if (!u || !ok) return reply.code(401).send({ error: "The email address or password is wrong" });
+      loginTries.delete(b.data.email.toLowerCase());
       const csrf = await startSession(reply, u.id);
       return { user: view(u), csrf };
     },

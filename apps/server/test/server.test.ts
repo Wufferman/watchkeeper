@@ -227,6 +227,20 @@ describe("the server", () => {
     expect(login.statusCode).toBe(401);
   });
 
+  it("stops a brute force against one account, whatever address it claims", async () => {
+    const guess = (xff: string) =>
+      app.inject({
+        method: "POST",
+        url: "/api/login",
+        headers: { "x-forwarded-for": xff },
+        payload: { email: "nemo@example.com", password: "nope" },
+      });
+    // Ten wrong guesses, each from a different claimed address, are let through to the password check; the
+    // eleventh is refused for the account, so rotating the forwarded address does not buy more attempts.
+    for (let i = 0; i < 10; i++) expect((await guess(`10.0.0.${i}`)).statusCode).not.toBe(429);
+    expect((await guess("10.0.0.99")).statusCode).toBe(429);
+  });
+
   it("refuses a change without the CSRF token", async () => {
     const res = await app.inject({
       method: "POST",
