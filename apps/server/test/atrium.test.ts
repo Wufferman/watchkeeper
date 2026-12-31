@@ -161,7 +161,11 @@ describe("Watchkeeper connected to Atrium", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       id: "watchkeeper",
-      provides: [{ capability: "uptime.status@1" }, { capability: "search@1" }],
+      provides: [
+        { capability: "uptime.status@1" },
+        { capability: "search@1" },
+        { capability: "attention@1" },
+      ],
     });
     const health = await app.inject("/api/health");
     expect(health.headers["content-security-policy"]).toContain(`frame-ancestors 'self' ${ATRIUM}`);
@@ -202,6 +206,37 @@ describe("Watchkeeper connected to Atrium", () => {
     expect((await ask("shop", { email: "x@example.com", roles: [] })).json().results).toEqual([]);
     expect((await ask("")).statusCode).toBe(400);
     for (const m of made) await engine.deleteMonitor(m.id);
+  });
+
+  it("answers attention@1 with the incidents that are not resolved", async () => {
+    const inc = await engine.createIncident(
+      { title: "Checkout is slow", severity: "major", monitorIds: [] },
+      "test",
+    );
+    const ask = async (roles: string[]) =>
+      (
+        await app.inject({
+          url: "/api/atrium/attention",
+          headers: {
+            authorization: `Bearer ${await token("attention", "attention@1", { email: "v@example.com", roles })}`,
+          },
+        })
+      ).json();
+    expect((await app.inject("/api/atrium/attention")).statusCode).toBe(401);
+    expect(await ask([])).toEqual({ items: [] });
+    expect(await ask(["viewer"])).toEqual({
+      items: [
+        {
+          title: `#${inc.number} Checkout is slow`,
+          url: `/incidents/${inc.id}`,
+          severity: "high",
+          detail: "Nobody has taken it yet",
+          since: inc.openedAt,
+        },
+      ],
+    });
+    await engine.resolve(inc.id, { id: "u", name: "Vera" } as Parameters<typeof engine.resolve>[1]);
+    expect(await ask(["viewer"])).toEqual({ items: [] });
   });
 
   it("answers uptime.status@1 only with a token for its scope", async () => {

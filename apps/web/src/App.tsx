@@ -113,8 +113,10 @@ function Shell({ me, path, onSignOut }: { me: Me; path: string; onSignOut: () =>
     null,
   );
   useEffect(() => {
-    const load = () =>
-      api
+    const load = () => {
+      // A tab nobody looks at does not ask; it catches up when it is shown again.
+      if (document.hidden) return;
+      void api
         .quiet<Overview>("/api/overview")
         .then((o) =>
           setWatch({
@@ -125,12 +127,15 @@ function Shell({ me, path, onSignOut }: { me: Me; path: string; onSignOut: () =>
           }),
         )
         .catch(() => {});
+    };
     load();
     const t = setInterval(load, 15000);
     window.addEventListener("wk:changed", load);
+    document.addEventListener("visibilitychange", load);
     return () => {
       clearInterval(t);
       window.removeEventListener("wk:changed", load);
+      document.removeEventListener("visibilitychange", load);
     };
   }, [path]);
   const active = watch?.open ?? 0;

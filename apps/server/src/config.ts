@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { extname, join } from "node:path";
+import { backupSettings, type BackupSettings } from "./backup.js";
 import { brandingInput, type BrandingDefaults } from "@watchkeeper/core";
 
 export interface OidcConfig {
@@ -26,6 +27,8 @@ export interface Config {
   cookieSecure: boolean;
   dataDir: string;
   database: string;
+  /** Nightly copies of a SQLite database (WATCHKEEPER_BACKUP_HOUR, _KEEP, _DIR). */
+  backups: BackupSettings;
   /** Signs sessions' CSRF tokens and acknowledgement links. Generated into the data directory when unset. */
   secret: string | null;
   smtpUrl?: string;
@@ -131,6 +134,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     cookieSecure: bool(env.COOKIE_SECURE, publicUrl.startsWith("https:")),
     dataDir,
     database: env.DATABASE_URL ?? `sqlite:${join(dataDir, "watchkeeper.db")}`,
+    backups: backupSettings(env, "WATCHKEEPER_", join(dataDir, "backups")),
     secret: env.WATCHKEEPER_SECRET ?? null,
     smtpUrl: env.SMTP_URL || undefined,
     smtpFrom: env.SMTP_FROM || undefined,

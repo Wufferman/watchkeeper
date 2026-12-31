@@ -17,6 +17,8 @@ an administrator approves it.
 | Capability             | Direction | What for                                                                                      |
 | ---------------------- | --------- | --------------------------------------------------------------------------------------------- |
 | `uptime.status@1`      | provides  | `GET /api/atrium/uptime`: which monitors are up and the open incidents (scope `uptime:read`). |
+| `search@1`             | provides  | Monitors, incidents, on-call schedules, status pages and maintenance in Atrium's search.      |
+| `attention@1`          | provides  | Incidents that are not resolved, under "Needs your attention" on Atrium's home page.          |
 | `inventory.services@1` | uses      | Settings → Discovery proposes monitors from every provider's services, with dependencies.     |
 | `incident.create@1`    | uses      | "Record" on an incident sends it to the provider (Fathom); resolving it updates the record.   |
 | `notify@1`             | uses      | Channels of type "Atrium" alert through Atrium's own channels.                                |

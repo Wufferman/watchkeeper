@@ -76,6 +76,11 @@ export function watchkeeperManifest(config: Config, version: string) {
         description:
           "Monitors, incidents, on-call schedules, status pages and maintenance, for Atrium's search.",
       },
+      {
+        capability: "attention@1",
+        href: "/api/atrium/attention",
+        description: "Incidents that are not resolved, for Atrium's home page.",
+      },
     ],
     requires: [
       {
@@ -191,8 +196,15 @@ export async function withAtrium(
   config: Config,
   version: string,
   env: Record<string, string | undefined> = process.env,
-  /** For tests: Atrium's fetch and keys. */
-  testing: { fetch?: typeof fetch; jwks?: Parameters<typeof createAtrium>[0]["jwks"] } = {},
+  /** `fetch` and `jwks` are Atrium's, for tests; `backupFailure` says why the last nightly backup failed. */
+  {
+    backupFailure,
+    ...testing
+  }: {
+    fetch?: typeof fetch;
+    jwks?: Parameters<typeof createAtrium>[0]["jwks"];
+    backupFailure?: () => string | null;
+  } = {},
 ): Promise<{ options: Partial<AppOptions>; start: () => Promise<unknown>; atrium: Atrium | null }> {
   const settings = atriumSettings(env);
   if (!settings.enabled) return { options: {}, start: async () => {}, atrium: null };
@@ -343,6 +355,28 @@ export async function withAtrium(
           results: await search(engine, link, text, Math.min(50, Math.max(1, Number(q.limit) || 10))),
         };
       });
+      app.get("/api/atrium/attention", async (req, reply) => {
+        let who: AtriumToken;
+        try {
+          who = await atrium.authorize(req.headers.authorization, "attention@1");
+        } catch (e) {
+          if (e instanceof AtriumTokenError) return reply.code(401).send({ error: e.message });
+          throw e;
+        }
+        const role = roleOf(who);
+        if (!role) return { items: [] };
+        const limit = Math.min(50, Math.max(1, Number((req.query as { limit?: string }).limit) || 20));
+        const failed = role === "admin" ? backupFailure?.() : null;
+        const items = await attention(engine);
+        if (failed)
+          items.unshift({
+            title: "The nightly backup failed",
+            url: "/settings",
+            severity: "high",
+            detail: failed.slice(0, 500),
+          });
+        return { items: items.slice(0, limit) };
+      });
     },
   };
   return { options, start: () => atrium.start(), atrium };
@@ -416,6 +450,42 @@ function roleOf(who: AtriumToken): Role | null {
     (["admin", "responder", "viewer"] as const).find((r) => roles.includes(r)) ??
     (who.person ? null : "viewer")
   );
+}
+
+type AttentionItem = {
+  title: string;
+  url: string;
+  severity: "low" | "medium" | "high" | "critical";
+  detail?: string;
+  since?: string;
+};
+
+/** attention@1: incidents nobody has taken yet first, then those being worked on. */
+export async function attention(engine: Engine): Promise<AttentionItem[]> {
+  const names = new Map(engine.listMonitors().map((m) => [m.id, m.name]));
+  const incidents = (await engine.store.all("incident")).filter(
+    (i) => i.status !== "resolved" && !i.mergedInto,
+  );
+  const SEVERITY = { critical: "critical", major: "high", minor: "medium" } as const;
+  return incidents
+    .sort(
+      (a, b) =>
+        Number(a.status !== "open") - Number(b.status !== "open") || b.openedAt.localeCompare(a.openedAt),
+    )
+    .map((i) => {
+      const affected = i.monitorIds.flatMap((id) => names.get(id) ?? []);
+      return {
+        title: `#${i.number} ${i.title}`.slice(0, 200),
+        url: `/incidents/${i.id}`,
+        // Somebody is on it: still there, less urgent for everyone else.
+        severity: i.status === "open" ? SEVERITY[i.severity] : ("low" as const),
+        detail: [i.status === "open" ? "Nobody has taken it yet" : "Being worked on", affected.join(", ")]
+          .filter(Boolean)
+          .join(" · ")
+          .slice(0, 500),
+        since: i.openedAt,
+      };
+    });
 }
 
 type SearchResult = { title: string; url: string; snippet?: string; type: string };
