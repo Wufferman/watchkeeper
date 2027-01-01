@@ -46,7 +46,9 @@ sign-in. A first sign-in creates the account.
 
 Atrium's MCP server includes Watchkeeper's tools for the person who calls them: `status`, `list_monitors`,
 `list_incidents` and `get_incident` for everyone; `acknowledge_incident`, `add_incident_note` and `resolve_incident`
-for responders and administrators (as themselves, once they have signed in to Watchkeeper).
+for responders and administrators (as themselves, once they have signed in to Watchkeeper). The role is checked again
+when a tool is called. Incidents are named by their number, answers are short lines with names instead of ids, and a
+user name and password in a monitor's URL are left out.
 
 ## Framing
 

@@ -17,7 +17,6 @@ import {
   type Atrium,
   type AtriumSettings,
   type AtriumToken,
-  type McpTool,
 } from "@atrium/sdk";
 import {
   publicStatus,
@@ -32,6 +31,8 @@ import {
 } from "@watchkeeper/core";
 import type { AppOptions } from "./app.js";
 import type { Config } from "./config.js";
+
+import { mcpTools } from "./mcp-tools.js";
 
 export const SYSTEM_ID = "watchkeeper";
 const D = 86_400_000;
@@ -441,10 +442,10 @@ export async function uptimeStatus(
   return { status, monitors, incidents };
 }
 
-const RANK: Record<Role, number> = { viewer: 0, responder: 1, admin: 2 };
+export const RANK: Record<Role, number> = { viewer: 0, responder: 1, admin: 2 };
 
 /** The Watchkeeper role of the person Atrium calls for (a system calling for itself reads as a viewer). */
-function roleOf(who: AtriumToken): Role | null {
+export function roleOf(who: AtriumToken): Role | null {
   const roles = who.person?.roles ?? [];
   return (
     (["admin", "responder", "viewer"] as const).find((r) => roles.includes(r)) ??
@@ -559,145 +560,4 @@ export async function search(
     .sort((a, b) => a.rank - b.rank || b.at.localeCompare(a.at) || a.title.localeCompare(b.title))
     .slice(0, limit)
     .map(({ rank: _rank, at: _at, ...r }) => r);
-}
-
-/** MCP tools, for the person Atrium calls for: their Watchkeeper role decides what they may do. */
-function mcpTools(engine: () => Engine, who: AtriumToken): McpTool<AtriumToken>[] {
-  const role = roleOf(who);
-  if (!role) return [];
-  const actor = async () => {
-    const users = await engine().store.all("user");
-    const u = users.find((x) => x.email.toLowerCase() === (who.person?.email ?? "").toLowerCase());
-    if (!u)
-      throw new Error("You have no Watchkeeper account yet: sign in to Watchkeeper through Atrium once");
-    return u;
-  };
-  const ro = { readOnlyHint: true };
-  const tools: McpTool<AtriumToken>[] = [
-    {
-      name: "status",
-      title: "What is down",
-      description: "Every monitor that is not up, the open incidents, and how many monitors are up.",
-      inputSchema: { type: "object" },
-      annotations: ro,
-      call: async () => {
-        const s = await uptimeStatus(engine(), (p) => p);
-        const bad = s.monitors.filter((m) => m.status !== "up");
-        return JSON.stringify(
-          { status: s.status, up: s.monitors.length - bad.length, notUp: bad, incidents: s.incidents },
-          null,
-          2,
-        );
-      },
-    },
-    {
-      name: "list_monitors",
-      description:
-        "All monitors with their status, target and 30-day uptime. Optional filter by group or text.",
-      inputSchema: { type: "object", properties: { query: { type: "string" } } },
-      annotations: ro,
-      call: async (args) => {
-        const q = String(args.query ?? "").toLowerCase();
-        const s = await uptimeStatus(engine(), (p) => p);
-        const byId = new Map(
-          engine()
-            .listMonitors()
-            .map((m) => [m.id, m]),
-        );
-        return JSON.stringify(
-          s.monitors
-            .filter(
-              (m) =>
-                !q || `${m.name} ${m.group ?? ""} ${byId.get(m.id)?.target ?? ""}`.toLowerCase().includes(q),
-            )
-            .map((m) => ({ ...m, type: byId.get(m.id)?.type, target: byId.get(m.id)?.target })),
-          null,
-          2,
-        );
-      },
-    },
-    {
-      name: "list_incidents",
-      description: "Incidents, newest first. status: active (default), resolved or all.",
-      inputSchema: {
-        type: "object",
-        properties: { status: { enum: ["active", "resolved", "all"] }, limit: { type: "number" } },
-      },
-      annotations: ro,
-      call: async (args) => {
-        const st = String(args.status ?? "active");
-        const all = (await engine().store.all("incident"))
-          .filter(
-            (i) => st === "all" || (st === "resolved" ? i.status === "resolved" : i.status !== "resolved"),
-          )
-          .sort((a, b) => b.openedAt.localeCompare(a.openedAt))
-          .slice(0, Math.min(100, Number(args.limit ?? 20)));
-        return JSON.stringify(
-          all.map((i) => ({
-            id: i.id,
-            number: i.number,
-            title: i.title,
-            status: i.status,
-            severity: i.severity,
-            openedAt: i.openedAt,
-            resolvedAt: i.resolvedAt,
-            monitors: i.monitorIds,
-          })),
-          null,
-          2,
-        );
-      },
-    },
-    {
-      name: "get_incident",
-      description: "One incident with its timeline, status updates and postmortem.",
-      inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
-      annotations: ro,
-      call: async (args) => JSON.stringify(await engine().incident(String(args.id)), null, 2),
-    },
-  ];
-  if (RANK[role] >= RANK.responder)
-    tools.push(
-      {
-        name: "acknowledge_incident",
-        description: "Acknowledge an open incident as yourself: escalation stops.",
-        inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
-        annotations: { idempotentHint: true },
-        call: async (args) => {
-          const inc = await engine().acknowledge(String(args.id), await actor());
-          return `#${inc.number} is ${inc.status}`;
-        },
-      },
-      {
-        name: "add_incident_note",
-        description: "Add a note to an incident's timeline.",
-        inputSchema: {
-          type: "object",
-          properties: { id: { type: "string" }, text: { type: "string" } },
-          required: ["id", "text"],
-        },
-        call: async (args) => {
-          await engine().addNote(String(args.id), await actor(), String(args.text).slice(0, 5000));
-          return "Added";
-        },
-      },
-      {
-        name: "resolve_incident",
-        description: "Resolve an incident, with an optional note.",
-        inputSchema: {
-          type: "object",
-          properties: { id: { type: "string" }, note: { type: "string" } },
-          required: ["id"],
-        },
-        call: async (args) => {
-          const inc = await engine().resolve(
-            String(args.id),
-            await actor(),
-            args.note ? String(args.note) : undefined,
-          );
-          return `#${inc.number} is ${inc.status}`;
-        },
-      },
-    );
-  return tools;
 }

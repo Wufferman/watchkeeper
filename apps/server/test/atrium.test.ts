@@ -323,8 +323,75 @@ describe("Watchkeeper connected to Atrium", () => {
       expect(res.statusCode).toBe(200);
       return (res.json() as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
     };
-    expect(await list(["viewer"])).not.toContain("acknowledge_incident");
+    expect(await list(["viewer"])).toEqual(["status", "list_monitors", "list_incidents", "get_incident"]);
     expect(await list(["responder"])).toContain("acknowledge_incident");
     expect(await list([])).toEqual([]);
+  });
+
+  it("lets MCP change incidents only as a responder, and answers in names and numbers", async () => {
+    const call = async (roles: string[], name: string, args: unknown = {}) => {
+      const r = (
+        await app.inject({
+          method: "POST",
+          url: "/mcp",
+          headers: {
+            authorization: `Bearer ${await token("mcp", "mcp", { email: "mcp@example.com", roles })}`,
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+          },
+          payload: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
+        })
+      ).json() as {
+        error?: { message: string };
+        result?: { isError?: boolean; content: { text: string }[] };
+      };
+      return {
+        error: !!(r.error ?? r.result?.isError),
+        text: String(r.error?.message ?? r.result!.content[0]!.text),
+      };
+    };
+    const me = {
+      id: "u-mcp",
+      email: "mcp@example.com",
+      name: "Mia",
+      role: "responder",
+      createdAt: new Date().toISOString(),
+    };
+    await store.put("user", me as never);
+    const monitor = await engine.createMonitor({
+      name: "Ledger",
+      type: "http",
+      target: "https://joe:s3cret@ledger.example.com/health",
+    } as never);
+    const inc = await engine.createIncident(
+      { title: "Ledger is slow", severity: "major", monitorIds: [monitor.id] },
+      me.id,
+    );
+    const ref = { incident: `#${inc.number}` };
+
+    for (const [name, args] of [
+      ["acknowledge_incident", ref],
+      ["add_incident_note", { ...ref, text: "no" }],
+      ["resolve_incident", { incident: inc.id }],
+    ] as const)
+      for (const roles of [["viewer"], []]) expect((await call(roles, name, args)).error).toBe(true);
+    const same = (await store.all("incident")).find((i) => i.id === inc.id)!;
+    expect(same.status).toBe("open");
+    expect(same.timeline.some((t) => t.kind === "note")).toBe(false);
+
+    expect((await call(["responder"], "acknowledge_incident", ref)).text).toContain("is acknowledged");
+    await call(["responder"], "add_incident_note", { ...ref, text: "A full disk on the replica" });
+    const found = await call(["viewer"], "list_incidents", { query: "disk ledger" });
+    expect(found.text).toMatch(/^1 incident\./);
+    expect(found.text).toContain(`#${inc.number} Ledger is slow | acknowledged, major`);
+    expect(found.text).toContain("monitors: Ledger");
+    expect((await call(["viewer"], "get_incident", ref)).text).toContain("Acknowledged by Mia");
+    expect((await call(["viewer"], "get_incident", { incident: "9999" })).text).toContain(
+      `Active now: #${inc.number} Ledger is slow`,
+    );
+    const monitors = await call(["viewer"], "list_monitors", { query: "ledger" });
+    expect(monitors.text).toContain("https://ledger.example.com/health");
+    expect(monitors.text).not.toContain("s3cret");
+    expect((await call(["viewer"], "status")).text).toContain("Active incidents:");
   });
 });
