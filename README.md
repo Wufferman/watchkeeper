@@ -91,6 +91,10 @@ The engine and the whole API live in `packages/core` and run unchanged in the br
 ([ADR-002](docs/adr/002-one-engine.md)). See [AGENTS.md](AGENTS.md), [docs/PLAN.md](docs/PLAN.md) and
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## Author
+
+Made by [Jeff B. Stampe](https://jeffstampe.dk).
+
 ## Licence
 
 Apache 2.0
