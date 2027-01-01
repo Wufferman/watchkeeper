@@ -12,6 +12,7 @@ import {
   pageInput,
   policyInput,
   probeInput,
+  publicTarget,
   PUBLIC_STATUSES,
   ROLES,
   scheduleInput,
@@ -19,6 +20,8 @@ import {
   settingsInput,
   brandingPatch,
   userInput,
+  type Channel,
+  type Delivery,
   type Incident,
   type Monitor,
   type MonitorState,
@@ -130,8 +133,20 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
     return Math.max(0, (now().getTime() - Math.max(Date.parse(s.lastCheckAt), from)) / 1000);
   };
 
-  const monitorView = (m: Monitor) => {
+  /*
+   * What only administrators get to read, because whoever knows it can use it: a heartbeat's address (report a job as
+   * done), request headers and bodies and the login in a URL (sign in to the checked system), a channel's webhook
+   * address (post to the chat), and another person's push topic (read their alerts, which hold acknowledge links).
+   */
+  const isAdmin = (u: User) => u.role === "admin";
+  const targetFor = (u: User, target: string) => (isAdmin(u) ? target : publicTarget(target));
+
+  const monitorView = (m: Monitor, u: User) => {
     const s = engine.state(m.id);
+    if (!isAdmin(u)) {
+      const { heartbeatToken: _token, http: _http, ...rest } = m;
+      return { ...rest, target: publicTarget(m.target), state: s };
+    }
     return {
       ...m,
       heartbeatUrl: m.heartbeatToken ? engine.link(`api/heartbeat/${m.heartbeatToken}`) : undefined,
@@ -140,7 +155,7 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
   };
 
   async function overview(req: ApiRequest) {
-    need(req, "viewer");
+    const me = need(req, "viewer");
     const monitors = engine.listMonitors();
     const until = now();
     const roll = await store.rollups([], ago(30 * D), iso(until.getTime() + H));
@@ -170,7 +185,7 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
         id: m.id,
         name: m.name,
         type: m.type,
-        target: m.target,
+        target: targetFor(me, m.target),
         group: m.group ?? null,
         tags: m.tags,
         paused: m.paused,
@@ -220,7 +235,7 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
   });
 
   async function monitorDetail(req: ApiRequest, id: string) {
-    need(req, "viewer");
+    const me = need(req, "viewer");
     const m = engine.monitor(id);
     const range = req.query.get("range") ?? "24h";
     const span = { "1h": H, "24h": D, "7d": 7 * D, "30d": 30 * D }[range] ?? D;
@@ -240,7 +255,7 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
     const users = new Map((await store.all("user")).map((u) => [u.id, u]));
     const all = engine.listMonitors();
     return {
-      monitor: monitorView(m),
+      monitor: monitorView(m, me),
       chart:
         span <= 7 * D
           ? buckets(results, from, to, 120)
@@ -438,6 +453,20 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
 
   // ── Routing ───────────────────────────────────────────────────────────────────────────────────────────────
 
+  const personView = ({ passwordHash: _, ...p }: User, u: User) =>
+    isAdmin(u) || u.id === p.id ? p : { ...p, notify: { email: p.notify.email } };
+  const channelView = (c: Channel, u: User) => (isAdmin(u) ? c : { ...c, target: "" });
+  /** Others see that it was sent and whether it arrived. A status page subscriber's name is their address. */
+  const deliveryView = (d: Delivery, u: User) =>
+    isAdmin(u)
+      ? d
+      : {
+          ...d,
+          channel: d.channelType === "user" && d.channel === d.to ? "A status page subscriber" : d.channel,
+          to: "",
+          error: null,
+        };
+
   type Handler = (req: ApiRequest, p: Record<string, string>) => Promise<ApiResponse | unknown>;
   const routes: { method: string; pattern: RegExp; keys: string[]; fn: Handler }[] = [];
   const on = (method: string, path: string, fn: Handler) => {
@@ -456,25 +485,24 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
       check?: (v: Record<string, unknown>, id: string | null) => Promise<void>;
       save?: (v: never) => Promise<void>;
       remove?: (id: string) => Promise<void>;
+      /** What this person gets to read of it; everything when left out. */
+      view?: (v: never, u: User) => unknown;
     } = {},
   ) => {
-    on(
-      "GET",
-      path,
-      async (req) => (
-        need(req, "viewer"),
-        (await store.all(kind)).sort((a, b) =>
-          (a as { name?: string; title?: string; createdAt: string }).createdAt.localeCompare(
-            (b as { createdAt: string }).createdAt,
-          ),
+    const view = opts.view ?? ((v: never) => v);
+    on("GET", path, async (req) => {
+      const me = need(req, "viewer");
+      return (await store.all(kind))
+        .sort((a, b) =>
+          (a as { createdAt: string }).createdAt.localeCompare((b as { createdAt: string }).createdAt),
         )
-      ),
-    );
+        .map((v) => view(v as never, me));
+    });
     on("GET", `${path}/:id`, async (req, p) => {
-      need(req, "viewer");
+      const me = need(req, "viewer");
       const v = await store.get(kind, p.id!);
       if (!v) throw new HttpError(404, `There is no ${kind} ${p.id}`);
-      return v;
+      return view(v as never, me);
     });
     const save = async (req: ApiRequest, id: string | null) => {
       need(req, role);
@@ -506,36 +534,32 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
 
   // Overview and monitors
   on("GET", "/api/overview", (req) => overview(req));
-  on("GET", "/api/monitors", async (req) => (need(req, "viewer"), engine.listMonitors().map(monitorView)));
-  on(
-    "POST",
-    "/api/monitors",
-    async (req) => (
-      need(req, "admin"),
-      json(monitorView(await engine.createMonitor(req.body as never)), 201)
-    ),
-  );
+  on("GET", "/api/monitors", async (req) => {
+    const me = need(req, "viewer");
+    return engine.listMonitors().map((m) => monitorView(m, me));
+  });
+  on("POST", "/api/monitors", async (req) => {
+    const me = need(req, "admin");
+    return json(monitorView(await engine.createMonitor(req.body as never), me), 201);
+  });
   on("GET", "/api/monitors/:id", (req, p) => monitorDetail(req, p.id!));
-  on(
-    "PUT",
-    "/api/monitors/:id",
-    async (req, p) => (need(req, "admin"), monitorView(await engine.updateMonitor(p.id!, req.body as never))),
-  );
+  on("PUT", "/api/monitors/:id", async (req, p) => {
+    const me = need(req, "admin");
+    return monitorView(await engine.updateMonitor(p.id!, req.body as never), me);
+  });
   on(
     "DELETE",
     "/api/monitors/:id",
     async (req, p) => (need(req, "admin"), await engine.deleteMonitor(p.id!), json(null, 204)),
   );
-  on(
-    "POST",
-    "/api/monitors/:id/pause",
-    async (req, p) => (need(req, "responder"), monitorView(await engine.setPaused(p.id!, true))),
-  );
-  on(
-    "POST",
-    "/api/monitors/:id/resume",
-    async (req, p) => (need(req, "responder"), monitorView(await engine.setPaused(p.id!, false))),
-  );
+  on("POST", "/api/monitors/:id/pause", async (req, p) => {
+    const me = need(req, "responder");
+    return monitorView(await engine.setPaused(p.id!, true), me);
+  });
+  on("POST", "/api/monitors/:id/resume", async (req, p) => {
+    const me = need(req, "responder");
+    return monitorView(await engine.setPaused(p.id!, false), me);
+  });
   on(
     "POST",
     "/api/monitors/:id/check",
@@ -637,6 +661,7 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
 
   // Channels, people, schedules, policies
   crud("channel", "/api/channels", channelInput, "admin", {
+    view: channelView,
     remove: async (id) => {
       for (const p of await store.all("policy"))
         if (p.steps.some((s) => s.targets.some((t) => t.kind === "channel" && t.id === id)))
@@ -655,11 +680,10 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
     return { sent: true };
   });
 
-  on(
-    "GET",
-    "/api/users",
-    async (req) => (need(req, "viewer"), (await store.all("user")).map(({ passwordHash: _, ...u }) => u)),
-  );
+  on("GET", "/api/users", async (req) => {
+    const me = need(req, "viewer");
+    return (await store.all("user")).map((u) => personView(u, me));
+  });
   on("POST", "/api/users", async (req) => {
     need(req, "admin");
     const body = parse(
@@ -1030,16 +1054,13 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
   });
 
   // Deliveries, settings, discovery, about
-  on(
-    "GET",
-    "/api/deliveries",
-    async (req) => (
-      need(req, "viewer"),
-      (await store.all("delivery"))
-        .sort((a, b) => b.at.localeCompare(a.at))
-        .slice(0, Number(req.query.get("limit") ?? 200))
-    ),
-  );
+  on("GET", "/api/deliveries", async (req) => {
+    const me = need(req, "viewer");
+    return (await store.all("delivery"))
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, Number(req.query.get("limit") ?? 200))
+      .map((d) => deliveryView(d, me));
+  });
   on("GET", "/api/settings", async (req) => (need(req, "viewer"), engine.settings));
   on("PUT", "/api/settings", async (req) => {
     need(req, "admin");
@@ -1095,7 +1116,7 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
     };
   });
   on("POST", "/api/discovery/accept", async (req) => {
-    need(req, "admin");
+    const me = need(req, "admin");
     if (!host.discover)
       throw new HttpError(409, "Nothing to discover from: connect Watchkeeper to Atrium with archlens");
     const { refs } = parse(z.object({ refs: z.array(z.string()).min(1).max(500) }), req.body, "request");
@@ -1123,7 +1144,7 @@ export function createApi(engine: Engine, host: ApiHost = {}) {
         );
         pending.splice(pending.indexOf(p), 1);
       }
-    return json({ created: created.length, monitors: created.map(monitorView) }, 201);
+    return json({ created: created.length, monitors: created.map((m) => monitorView(m, me)) }, 201);
   });
   on(
     "GET",

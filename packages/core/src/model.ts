@@ -25,6 +25,10 @@ const name = z.string().trim().min(1, "is required").max(120);
 
 // ── Monitors ────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** A target without what may be secret in a URL: the login, and the query, which can hold a token. */
+export const publicTarget = (target: string) =>
+  target.replace(/^([a-z][a-z0-9+.-]*:\/\/)(?:[^/?#]*@)?([^?#]*).*$/is, "$1$2");
+
 export const httpOptions = z.object({
   method: z.enum(["GET", "HEAD", "POST"]).default("GET"),
   /** Status codes that count as up, such as "200-299" or "200,301". */

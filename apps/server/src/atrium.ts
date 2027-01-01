@@ -20,6 +20,7 @@ import {
 } from "@atrium/sdk";
 import {
   publicStatus,
+  publicTarget,
   uptimeOf,
   type DiscoveryProposal,
   type Engine,
@@ -517,10 +518,11 @@ export async function search(
   };
   for (const m of engine.listMonitors()) {
     const s = engine.state(m.id);
-    add(m.name, `${m.target} ${m.group ?? ""} ${m.type}`, {
+    const target = publicTarget(m.target);
+    add(m.name, `${target} ${m.group ?? ""} ${m.type}`, {
       url: link(`monitors/${m.id}`),
       type: "monitor",
-      snippet: [m.paused ? "Paused" : (STATUS[s.status] ?? s.status), m.type.toUpperCase(), m.target, m.group]
+      snippet: [m.paused ? "Paused" : (STATUS[s.status] ?? s.status), m.type.toUpperCase(), target, m.group]
         .filter(Boolean)
         .join(" · ")
         .slice(0, 500),

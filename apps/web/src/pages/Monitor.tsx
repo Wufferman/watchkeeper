@@ -286,6 +286,16 @@ export function MonitorPage({ ctx, id }: { ctx: Ctx; id: string }) {
               </p>
             )}
           </div>
+          {m.type === "heartbeat" && !m.heartbeatUrl && (
+            <div className="card">
+              <h2>Heartbeat</h2>
+              <p className="small muted" style={{ marginBottom: 0 }}>
+                A job calls in when it finishes. If nothing arrives for {duration(m.intervalSeconds * 1000)}{" "}
+                plus {duration(m.graceSeconds * 1000)}, it is down. Administrators can see the address it
+                calls.
+              </p>
+            </div>
+          )}
           {m.heartbeatUrl && (
             <div className="card">
               <h2>Heartbeat URL</h2>

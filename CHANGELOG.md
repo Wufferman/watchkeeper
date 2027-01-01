@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Secrets only for administrators: viewers and responders no longer get a heartbeat's address, a monitor's request
+  headers and body, the login and query in its URL, a channel's webhook address, another person's push topic, or the
+  recipients and errors in the delivery log. Alerts leave the login and query out of a URL too.
 - First version: checks (HTTP, TCP, DNS, ping, heartbeat), alerts, on-call schedules and escalation, incidents with
   dependency grouping, status pages, maintenance windows, reports and SLOs, remote probes, the GitHub Pages demo and the
   Docker image.

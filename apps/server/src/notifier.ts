@@ -1,6 +1,6 @@
 import { lookup } from "node:dns/promises";
 import net from "node:net";
-import type { Message, Notifier, Recipient } from "@watchkeeper/core";
+import { publicTarget, type Message, type Notifier, type Recipient } from "@watchkeeper/core";
 import { USER_AGENT } from "./checks.js";
 import { mailServer, sendMail } from "./mail.js";
 
@@ -252,7 +252,7 @@ export function createNotifier(o: NotifierOptions): Notifier {
                 }
               : null,
             monitor: msg.monitor
-              ? { id: msg.monitor.id, name: msg.monitor.name, target: msg.monitor.target }
+              ? { id: msg.monitor.id, name: msg.monitor.name, target: publicTarget(msg.monitor.target) }
               : null,
           });
         case "atrium":

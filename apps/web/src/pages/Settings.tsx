@@ -454,12 +454,12 @@ function Deliveries() {
                         icon: "incidents",
                         to: `/incidents/${d.incidentId}`,
                       },
-                      {
+                      d.to && {
                         label: "Copy the recipient",
                         icon: "copy",
                         onSelect: () => void copy(d.to, "Copied"),
                       },
-                      !d.ok && {
+                      d.error && {
                         label: "Copy the error",
                         icon: "copy",
                         onSelect: () => void copy(d.error ?? "", "Error copied"),

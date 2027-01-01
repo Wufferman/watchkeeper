@@ -5,6 +5,7 @@ import {
   type BrandingDefaults,
   type BrandingView,
   monitorInput,
+  publicTarget,
   type Channel,
   type CheckResult,
   type Incident,
@@ -683,7 +684,7 @@ export class Engine {
       subject: first ? `#${inc.number} ${inc.title}` : `#${inc.number} still not acknowledged: ${inc.title}`,
       text:
         (root
-          ? `${root.name} (${root.target || root.type}): ${this.states.get(root.id)?.message ?? ""}`
+          ? `${root.name} (${publicTarget(root.target) || root.type}): ${this.states.get(root.id)?.message ?? ""}`
           : (inc.timeline[0]?.text ?? "")) +
         (first
           ? ""
@@ -1029,7 +1030,7 @@ export class Engine {
       {
         kind: "certificate",
         subject: `The TLS certificate of ${m.name} expires ${left < 1 ? "today" : `in ${Math.floor(left)} days`}`,
-        text: `${m.target}: the certificate${s.certificate.issuer ? ` from ${s.certificate.issuer}` : ""} expires ${s.certificate.expiresAt.slice(0, 10)}. Renew it before then.`,
+        text: `${publicTarget(m.target)}: the certificate${s.certificate.issuer ? ` from ${s.certificate.issuer}` : ""} expires ${s.certificate.expiresAt.slice(0, 10)}. Renew it before then.`,
         severity: left < 3 ? "critical" : "minor",
         monitor: m,
         url: this.link(`monitors/${m.id}`),

@@ -4,7 +4,7 @@
  * the totals, so that nothing has to be listed just to count it.
  */
 import type { AtriumToken, McpTool } from "@atrium/sdk";
-import type { Engine, Incident } from "@watchkeeper/core";
+import { publicTarget, type Engine, type Incident } from "@watchkeeper/core";
 import { RANK, roleOf, uptimeStatus } from "./atrium.js";
 
 const text = { type: "string" };
@@ -13,8 +13,6 @@ const MAX_ROWS = 200;
 
 const when = (iso: string) => iso.slice(0, 16).replace("T", " ");
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
-/** A target can be a URL with a user name and password in it: those are not for an AI client. */
-const withoutLogin = (target: string) => target.replace(/\/\/[^/@\s]+@/, "//");
 const words = (v: unknown) =>
   String(v ?? "")
     .toLowerCase()
@@ -130,7 +128,7 @@ export function mcpTools(engine: () => Engine, who: AtriumToken): McpTool<Atrium
           ...shown.map((m) => {
             const x = byId.get(m.id);
             const uptime = m.uptime30d === null ? "-" : `${m.uptime30d}%`;
-            return `${m.name} | ${m.group ?? "-"} | ${m.status} | ${uptime} | ${x?.type ?? ""} ${withoutLogin(x?.target ?? "")}`.trim();
+            return `${m.name} | ${m.group ?? "-"} | ${m.status} | ${uptime} | ${x?.type ?? ""} ${publicTarget(x?.target ?? "")}`.trim();
           }),
           ...more(found.length, shown.length),
         ].join("\n");

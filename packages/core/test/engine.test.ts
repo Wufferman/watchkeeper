@@ -4,6 +4,7 @@ import {
   Engine,
   MemoryStore,
   onCallAt,
+  publicTarget,
   shifts,
   type Message,
   type Recipient,
@@ -344,6 +345,101 @@ describe("API", () => {
       monitors: { name: string; percent: number }[];
     };
     expect(report.monitors.find((m) => m.name === "api")!.percent).toBeLessThan(100);
+  });
+});
+
+describe("what each role gets to read", () => {
+  it("gives the addresses and secrets that let someone act only to administrators", async () => {
+    const w = await setup();
+    const api = createApi(w.engine);
+    const get = async (path: string, user: User) => {
+      const r = await api({ method: "GET", path, query: new URLSearchParams(), user });
+      expect(r.status).toBe(200);
+      return JSON.stringify(r.body);
+    };
+    const shop = await w.engine.createMonitor({
+      name: "shop",
+      type: "http",
+      target: "https://login:pw-secret@shop.example.com/health?key=query-secret",
+      http: { headers: { authorization: "Bearer header-secret" }, method: "POST", body: "body-secret" },
+    });
+    const backup = await w.engine.createMonitor({ name: "backup", type: "heartbeat", target: "" });
+    const token = w.engine.monitor(backup.id).heartbeatToken!;
+    await w.store.put("user", {
+      ...grace,
+      notify: { email: true, ntfyTopic: "https://ntfy.sh/topic-secret" },
+    });
+    await w.store.put("channel", {
+      id: "c-hook",
+      name: "Hook",
+      type: "webhook",
+      target: "https://hooks.example.com/hook-secret",
+      followUps: true,
+      createdAt: "",
+    });
+    const sent = { at: "2026-03-03T00:00:00Z", subject: "s", ok: false, incidentId: null };
+    const hook = "https://hooks.example.com/hook-secret";
+    await w.store.put("delivery", {
+      ...sent,
+      id: "d1",
+      channel: "Hook",
+      channelType: "webhook",
+      to: hook,
+      error: `no answer from ${hook}`,
+    });
+    const reader = "reader-secret@example.com";
+    await w.store.put("delivery", {
+      ...sent,
+      id: "d2",
+      channel: reader,
+      channelType: "user",
+      to: reader,
+      error: null,
+    });
+
+    const paths: [string, string[]][] = [
+      ["/api/overview", ["pw-secret", "query-secret"]],
+      ["/api/monitors", ["pw-secret", "query-secret", "header-secret", "body-secret", token]],
+      [`/api/monitors/${shop.id}`, ["pw-secret", "query-secret", "header-secret", "body-secret"]],
+      [`/api/monitors/${backup.id}`, [token]],
+      ["/api/channels", ["hook-secret"]],
+      ["/api/channels/c-hook", ["hook-secret"]],
+      ["/api/users", ["topic-secret"]],
+      ["/api/deliveries", ["hook-secret", "reader-secret"]],
+    ];
+    for (const [path, secrets] of paths) {
+      const all = await get(path, admin);
+      for (const s of secrets) expect(all, `${path} for an administrator`).toContain(s);
+      for (const role of ["viewer", "responder"] as const) {
+        const text = await get(path, { ...admin, id: "someone", role });
+        for (const s of [...secrets, "secret"]) expect(text, `${path} for a ${role}`).not.toContain(s);
+      }
+    }
+    // The rest stays: what is checked, and each person's own push topic.
+    expect(await get("/api/overview", { ...admin, role: "viewer" })).toContain(
+      "https://shop.example.com/health",
+    );
+    expect(await get("/api/users", { ...grace, role: "viewer" })).toContain("topic-secret");
+    // Pausing answers with the monitor too, and responders may pause.
+    const paused = await api({
+      method: "POST",
+      path: `/api/monitors/${backup.id}/pause`,
+      query: new URLSearchParams(),
+      user: { ...admin, id: "someone", role: "responder" },
+    });
+    expect(paused.status).toBe(200);
+    expect(JSON.stringify(paused.body)).not.toContain(token);
+  });
+
+  it("keeps the login and the query of a URL out of what is shown", () => {
+    for (const [from, to] of [
+      ["https://a:b@x.example/p?k=1#f", "https://x.example/p"],
+      ["https://a:b@c@x.example?k=1", "https://x.example"],
+      ["https://x.example/@team/p", "https://x.example/@team/p"],
+      ["db.internal:5432", "db.internal:5432"],
+      ["", ""],
+    ])
+      expect(publicTarget(from!)).toBe(to);
   });
 });
 
